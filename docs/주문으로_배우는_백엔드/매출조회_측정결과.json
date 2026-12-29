@@ -1,0 +1,102 @@
+{
+  "date": "2026-12-30",
+  "orders": 240000,
+  "concurrency": 6,
+  "samples": 240,
+  "rounds": [
+    {
+      "mode": "before",
+      "requests": 240,
+      "p50": 4.61,
+      "p95": 5.54,
+      "p99": 8.56,
+      "rps": 1273.99,
+      "buffers": 820,
+      "used": false
+    },
+    {
+      "mode": "after",
+      "requests": 240,
+      "p50": 3.86,
+      "p95": 4.64,
+      "p99": 5.04,
+      "rps": 1553.86,
+      "buffers": 731,
+      "used": true
+    },
+    {
+      "mode": "after",
+      "requests": 240,
+      "p50": 3.56,
+      "p95": 4.52,
+      "p99": 5.16,
+      "rps": 1661.99,
+      "buffers": 731,
+      "used": true
+    },
+    {
+      "mode": "before",
+      "requests": 240,
+      "p50": 4.67,
+      "p95": 5.69,
+      "p99": 7.94,
+      "rps": 1254.44,
+      "buffers": 820,
+      "used": false
+    },
+    {
+      "mode": "before",
+      "requests": 240,
+      "p50": 4.42,
+      "p95": 5.21,
+      "p99": 5.47,
+      "rps": 1358.21,
+      "buffers": 820,
+      "used": false
+    },
+    {
+      "mode": "after",
+      "requests": 240,
+      "p50": 3.48,
+      "p95": 4.65,
+      "p99": 5.71,
+      "rps": 1680.77,
+      "buffers": 731,
+      "used": true
+    },
+    {
+      "mode": "after",
+      "requests": 240,
+      "p50": 3.78,
+      "p95": 4.61,
+      "p99": 6.95,
+      "rps": 1551.08,
+      "buffers": 731,
+      "used": true
+    },
+    {
+      "mode": "before",
+      "requests": 240,
+      "p50": 4,
+      "p95": 4.96,
+      "p99": 5.42,
+      "rps": 1487.29,
+      "buffers": 820,
+      "used": false
+    }
+  ],
+  "before": {
+    "requests": 960,
+    "p50": 4.46,
+    "p95": 5.37,
+    "p99": 7.86,
+    "rps": 1337.46
+  },
+  "after": {
+    "requests": 960,
+    "p50": 3.68,
+    "p95": 4.63,
+    "p99": 5.67,
+    "rps": 1609.71
+  }
+}
