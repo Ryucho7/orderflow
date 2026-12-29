@@ -10,6 +10,9 @@ async function query(expr) {
     assert.equal(response.status,200);
     return (await response.json()).data.result;
 }
+// 요청 전의 누적값을 기억한다. 재실행할 때 과거 요청만 관측하고 성공으로 처리하지 않는다.
+const count='sum(http_server_requests_seconds_count{job="orders",uri="/api/v2/ledger"})';
+const baseline=Number((await query(count))[0]?.value[1] ?? 0);
 const trace = randomBytes(16).toString('hex');
 const parent = '00-'+trace+'-'+randomBytes(8).toString('hex')+'-01';
 const request = await fetch(api+'/v2/ledger?date=2000-01-01', {
@@ -31,13 +34,19 @@ for(let i=0;i<20;i++) {
     }
 }
 assert.ok(found,'두 서비스의 트레이스 전파 확인 필요');
-const up=await query('up{job=~"orders|ledger"}');
-assert.equal(up.length,2);
-assert.ok(up.every(x=>x.value[1]==='1'));
-for(const metric of ['orderflow_kafka_pending','orderflow_pos_unconfirmed',
-    'sum(http_server_requests_seconds_count{job="orders",uri="/api/v2/ledger"})',
-    'count(http_server_requests_seconds_bucket{job="orders"})']) {
-    const rows = await query(metric);
-    assert.ok(rows.length>0 && Number.isFinite(Number(rows[0].value[1])),metric);
-    console.log(metric,rows[0].value[1]);
+// 트레이스 전송과 지표 수집은 독립적이다. 첫 스크레이프 전 빈 응답은 최대 30초간 다시 조회한다.
+const names=['orderflow_kafka_pending','orderflow_pos_unconfirmed',count,
+    'count(http_server_requests_seconds_bucket{job="orders"})'];
+let collected=false;
+for (let i=0;i<20;i++) {
+    const [up,...samples] = await Promise.all(['up{job=~"orders|ledger"}',...names].map(query));
+    const values=samples.map(rows=>Number(rows[0]?.value[1]));
+    if (up.length===2 && up.every(x=>x.value[1]==='1') &&
+        values.every(Number.isFinite) && values[2]>baseline && values[3]>0) {
+        names.forEach((name,index)=>console.log(name,values[index]));
+        collected=true;
+        break;
+    }
+    await wait(1500);
 }
+assert.ok(collected,'두 수집 대상과 집계 조회 증가분 확인 필요');
