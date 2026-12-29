@@ -66,6 +66,13 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 컴파일된 클래스의 의존 방향을 검사한다. 실행 JAR에는 포함되지 않는다. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>1.4.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -78,7 +85,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
-                    <!-- 컴파일할 때 엔티티로부터 QPurchase 같은 타입 안전 조회 클래스를 생성한다. -->
+                    <!-- 컴파일할 때 JPA 엔티티로부터 QOrderRow 같은 타입 안전 조회 클래스를 생성한다. -->
                     <annotationProcessorPaths>
                         <path>
                             <groupId>com.querydsl</groupId>

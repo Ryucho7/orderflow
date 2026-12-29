@@ -11,7 +11,14 @@ import java.util.concurrent.Executors;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.ryucho7.orderflow.product.ProductCatalog;
+import io.github.ryucho7.orderflow.adapter.catalog.ProductCatalog;
+import io.github.ryucho7.orderflow.adapter.persistence.Outbox;
+import io.github.ryucho7.orderflow.adapter.web.OrderApi;
+import io.github.ryucho7.orderflow.delivery.application.DeliveryWorker;
+import io.github.ryucho7.orderflow.delivery.application.Scenario;
+import io.github.ryucho7.orderflow.order.application.OrderCommands;
+import io.github.ryucho7.orderflow.order.application.OrderQueries;
+import io.github.ryucho7.orderflow.product.domain.SaleQuantity;
 import io.github.ryucho7.orderflow.product.domain.Product;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +35,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -68,6 +76,8 @@ class OrderFlowTest {
     @Autowired MockMvc http;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcClient sql;
+    @Autowired TransactionTemplate transaction;
+    @Autowired OrderCommands commands;
     @Autowired DeliveryWorker worker;
     @Autowired Outbox outbox;
     @MockitoBean Clock clock;
@@ -252,6 +262,59 @@ class OrderFlowTest {
         assertThat(sql.sql("select count(*) from order_items").query(Integer.class).single()).isEqualTo(2);
     }
 
+    /** 리팩터링 전후에 기존 클라이언트가 받는 두 상세 형식과 미승인 상태를 필드 단위로 대조한다. */
+    @Test
+    void unpaidDetailsKeepBothApiContracts() throws Exception {
+        UUID id = place("contract");
+        var v1 = http.perform(get(ORDERS + "/" + id).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var v2 = http.perform(get(V2 + "/" + id).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(mapper.readTree(v1.getContentAsByteArray())).isEqualTo(mapper.readTree("""
+                {"orderId":"%s","sku":"COFFEE","quantity":2,"amount":7000,"payment":"UNPAID","paidAt":null,
+                 "delivery":{"state":"NOT_READY","attempts":0,"posReceived":false}}
+                """.formatted(id)));
+        assertThat(mapper.readTree(v2.getContentAsByteArray())).isEqualTo(mapper.readTree("""
+                {"orderId":"%s","items":[{"sku":"COFFEE","quantity":2,"unitPrice":3500,"amount":7000}],
+                 "amount":7000,"payment":"UNPAID","paidAt":null,
+                 "delivery":{"state":"NOT_READY","attempts":0,"posReceived":false}}
+                """.formatted(id)));
+    }
+
+    /** 두 API 모두 없는 주문을 조회하거나 승인하면 404이며 전송할 주문을 만들지 않는다. */
+    @Test
+    void unknownOrderKeepsNotFoundOnBothVersions() throws Exception {
+        for (String prefix : List.of(ORDERS, V2)) {
+            String url = prefix + "/" + UUID.randomUUID();
+            http.perform(get(url).header("X-Demo-Key", "test-only")).andExpect(status().isNotFound());
+            http.perform(post(url + "/mock-approval").header("X-Demo-Key", "test-only")
+                            .contentType("application/json").content("""
+                                    {"amount":7000,"scenario":"NORMAL"}
+                                    """))
+                    .andExpect(status().isNotFound());
+        }
+        assertThat(worker.deliverNext()).isFalse();
+    }
+
+    /** 외부 트랜잭션까지 커밋된 경우에만 캐시가 갱신된다. 롤백된 키와 주문은 남지 않는다. */
+    @Test
+    void cacheTracksOnlyCommittedRequests() {
+        String cacheKey = "orderflow:seen:deferred";
+        var items = List.of(new OrderCommands.RequestedItem("TEA", new SaleQuantity(1)));
+        transaction.executeWithoutResult(status -> {
+            commands.place("deferred", items);
+            assertThat(redisClient.hasKey(cacheKey)).isFalse();
+            status.setRollbackOnly();
+        });
+        assertThat(redisClient.hasKey(cacheKey)).isFalse();
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isZero();
+        transaction.executeWithoutResult(status -> {
+            commands.place("deferred", items);
+            assertThat(redisClient.hasKey(cacheKey)).isFalse();
+        });
+        assertThat(redisClient.hasKey(cacheKey)).isTrue();
+    }
+
     /** 기본 장애 실험은 커피 두 잔을 주문한다. */
     UUID place(String key) throws Exception {
         return place(key, "COFFEE", 2, 7000);
@@ -286,11 +349,11 @@ class OrderFlowTest {
         UUID id = place("ack-lost");
         approve(id, Scenario.LOSE_ACK_ONCE);
         assertThat(worker.deliverNext()).isTrue();
-        assertThat(outbox.status(id, START)).isEqualTo(new Outbox.Delivery("PENDING", 1, true));
+        assertThat(outbox.status(id, START)).isEqualTo(new OrderQueries.Delivery("PENDING", 1, true));
         assertThat(worker.deliverNext()).isFalse();
         when(clock.instant()).thenReturn(START.plusSeconds(5));
         assertThat(worker.deliverNext()).isTrue();
-        assertThat(outbox.status(id, START)).isEqualTo(new Outbox.Delivery("ACKED", 2, true));
+        assertThat(outbox.status(id, START)).isEqualTo(new OrderQueries.Delivery("ACKED", 2, true));
         assertThat(sql.sql("select count(*) from pos_receipts").query(Integer.class).single()).isOne();
     }
 

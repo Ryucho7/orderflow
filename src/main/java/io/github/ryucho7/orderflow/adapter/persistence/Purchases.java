@@ -1,4 +1,4 @@
-package io.github.ryucho7.orderflow;
+package io.github.ryucho7.orderflow.adapter.persistence;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -15,17 +15,19 @@ import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 주문 조회는 JPA로 처리하고, 충돌을 허용하는 신규 입력은 PostgreSQL 구문을 사용한다. */
-interface Purchases extends Repository<Purchase, UUID> {
+interface Purchases extends Repository<OrderRow, UUID> {
+    Optional<OrderRow> findById(UUID id);
+
     /** 재요청 비교에 필요한 품목을 주문과 함께 읽는다. */
     @EntityGraph(attributePaths = "items")
-    Optional<Purchase> findByRequestKey(String requestKey);
+    Optional<OrderRow> findByRequestKey(String requestKey);
 
     /**
      * 동시에 요청을 받으면 다른 트랜잭션이 만든 주문이 먼저 저장될 수 있다.
      * 신규 주문 후보의 ID 대신 실제로 저장된 행을 읽어 최초 주문의 ID와 금액을 반환한다.
      */
     @Transactional
-    default Purchase insertOrLoad(Purchase candidate) {
+    default OrderRow insertOrLoad(Purchase candidate) {
         var items = candidate.items();
         OrderItem single = items.size() == 1 ? items.getFirst() : null;
         int inserted = insertOnce(candidate.id(), candidate.requestKey(),
@@ -42,8 +44,8 @@ interface Purchases extends Repository<Purchase, UUID> {
 
     /** 동일 주문의 승인 요청을 직렬화한다. 잠금은 승인 트랜잭션이 끝날 때까지 유지된다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from Purchase p where p.id = :id")
-    Optional<Purchase> lockForPayment(UUID id);
+    @Query("select p from OrderRow p where p.id = :id")
+    Optional<OrderRow> lockForPayment(UUID id);
 
     /**
      * 두 요청이 동시에 도착해도 DB 유일 제약을 통과한 요청만 새 행을 만든다.

@@ -1,7 +1,7 @@
-package io.github.ryucho7.orderflow;
+package io.github.ryucho7.orderflow.delivery.application;
 
 /** 모의 승인 시 선택하는 POS 장애 유형이다. 최초 승인 이후에는 변경할 수 없다. */
-enum Scenario {
+public enum Scenario {
     /** 최초 시도에 저장과 응답을 모두 마친다. */
     NORMAL,
     /** 첫 요청은 POS에 도착하지 않고 다음 요청에서 처음 접수된다. */

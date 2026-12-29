@@ -1,8 +1,11 @@
-package io.github.ryucho7.orderflow;
+package io.github.ryucho7.orderflow.adapter.pos;
 
 import java.sql.Timestamp;
 import java.time.Clock;
 
+import io.github.ryucho7.orderflow.delivery.application.DeliveryQueue;
+import io.github.ryucho7.orderflow.delivery.application.DeliveryWorker;
+import io.github.ryucho7.orderflow.delivery.application.Scenario;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -13,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 같은 DB를 사용하되 독립된 트랜잭션으로 저장해 접수와 송신 측 확인 사이의 장애를 재현한다.
  */
 @Component
-class SimulatedPos {
+class SimulatedPos implements DeliveryWorker.Pos {
     private final JdbcClient sql;
     private final Clock clock;
 
@@ -26,7 +29,8 @@ class SimulatedPos {
      * @return 송신 측에서 응답을 받았으면 true. false인 경우에도 접수가 완료됐을 수 있다.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    boolean receive(Outbox.Claim claim) {
+    @Override
+    public boolean receive(DeliveryQueue.Claim claim) {
         boolean first = claim.attempts() == 1;
         if (claim.scenario() == Scenario.ALWAYS_OFFLINE ||
                 (first && claim.scenario() == Scenario.OFFLINE_ONCE)) return false;

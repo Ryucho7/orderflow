@@ -1,4 +1,4 @@
-package io.github.ryucho7.orderflow;
+package io.github.ryucho7.orderflow.adapter.web;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

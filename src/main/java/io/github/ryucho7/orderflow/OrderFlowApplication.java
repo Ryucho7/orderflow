@@ -2,6 +2,11 @@ package io.github.ryucho7.orderflow;
 
 import java.time.Clock;
 
+import io.github.ryucho7.orderflow.delivery.application.DeliveryQueue;
+import io.github.ryucho7.orderflow.delivery.application.DeliveryWorker;
+import io.github.ryucho7.orderflow.order.application.OrderQueries;
+import io.github.ryucho7.orderflow.order.application.port.OrderReadStore;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -21,5 +26,17 @@ public class OrderFlowApplication {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /** 읽기 어댑터를 순수 Java 조회 서비스에 연결한다. */
+    @Bean
+    OrderQueries orderQueries(OrderReadStore store) {
+        return new OrderQueries(store);
+    }
+
+    /** 선점과 POS 접수를 하나의 트랜잭션으로 묶지 않는다. */
+    @Bean
+    DeliveryWorker deliveryWorker(DeliveryQueue queue, DeliveryWorker.Pos pos, Clock clock) {
+        return new DeliveryWorker(queue, pos, clock);
     }
 }

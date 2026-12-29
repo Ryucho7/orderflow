@@ -1,11 +1,17 @@
-package io.github.ryucho7.orderflow;
+package io.github.ryucho7.orderflow.adapter.web;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.ryucho7.orderflow.delivery.application.Scenario;
+import io.github.ryucho7.orderflow.order.application.OrderCommands;
+import io.github.ryucho7.orderflow.order.application.OrderFailure;
+import io.github.ryucho7.orderflow.order.application.OrderQueries;
 import io.github.ryucho7.orderflow.order.domain.Purchase;
 import io.github.ryucho7.orderflow.product.domain.SaleQuantity;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,6 +22,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 단일 매장 데모의 주문·승인·조회 진입점이다. 모든 경로는 DemoAccessFilter를 거친다.
@@ -23,27 +30,25 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/api")
-class OrderApi {
-    private final OrderService service;
-    private final DuplicateHints hints;
+public class OrderApi {
+    private final OrderCommands service;
     private final OrderQueries queries;
 
-    OrderApi(OrderService service, DuplicateHints hints, OrderQueries queries) {
+    OrderApi(OrderCommands service, OrderQueries queries) {
         this.service = service;
-        this.hints = hints;
         this.queries = queries;
     }
 
     /** HTTP 입력과 도메인이 같은 수량 범위를 사용한다. 잘못된 요청은 컨트롤러 진입 전 400으로 반환한다. */
-    record Cart(@NotBlank String sku, @Min(SaleQuantity.MIN) @Max(SaleQuantity.MAX) int quantity) {}
+    public record Cart(@NotBlank String sku, @Min(SaleQuantity.MIN) @Max(SaleQuantity.MAX) int quantity) {}
     /** 비어 있거나 잘못된 품목이 하나라도 있는 요청은 주문 생성 전에 거절한다. */
     record Basket(@NotEmpty List<@NotNull @Valid Cart> items) {}
     /** amount는 원 단위 대조 금액이고 scenario는 모의 POS의 응답 방식을 지정한다. */
-    record Approval(@Positive long amount, @NotNull Scenario scenario) {}
+    public record Approval(@Positive long amount, @NotNull Scenario scenario) {}
 
     /** 기존 단일 상품 본문과 응답을 보존하고 내부적으로만 한 줄짜리 목록으로 바꾼다. */
     @PostMapping("/v1/orders")
-    OrderService.Placement place(
+    OrderCommands.Placement place(
             @RequestHeader("Idempotency-Key") @Pattern(regexp = Purchase.REQUEST_KEY_PATTERN) String key,
             @Valid @RequestBody Cart cart) {
         return submit(key, List.of(cart));
@@ -51,21 +56,18 @@ class OrderApi {
 
     /** 여러 품목을 하나의 주문 ID와 합계로 접수한다. */
     @PostMapping("/v2/orders")
-    OrderService.Placement placeBasket(
+    OrderCommands.Placement placeBasket(
             @RequestHeader("Idempotency-Key") @Pattern(regexp = Purchase.REQUEST_KEY_PATTERN) String key,
             @Valid @RequestBody Basket basket) {
         return submit(key, basket.items());
     }
 
-    /** 두 버전은 같은 요청 키를 공유하며 DB 커밋이 끝난 뒤에만 Redis를 갱신한다. */
-    private OrderService.Placement submit(String key, List<Cart> items) {
-        boolean seen = hints.seen(key);
+    /** 두 버전의 입력을 같은 요청 형식으로 변환한다. 저장·캐시 처리는 웹에서 알 필요가 없다. */
+    private OrderCommands.Placement submit(String key, List<Cart> items) {
         var requested = items.stream()
-                .map(i -> new OrderService.RequestedItem(i.sku(), new SaleQuantity(i.quantity())))
+                .map(i -> new OrderCommands.RequestedItem(i.sku(), new SaleQuantity(i.quantity())))
                 .toList();
-        var result = service.place(key, requested, seen);
-        if (!seen) hints.remember(key);
-        return result;
+        return service.place(key, requested);
     }
 
     /** 204는 모의 승인과 전송 대기 기록이 커밋됐음을 뜻한다. POS 접수 여부는 조회 API로 확인한다. */
@@ -75,10 +77,20 @@ class OrderApi {
         service.approve(id, approval.amount(), approval.scenario());
     }
 
-    /** 결제 상태와 POS 접수·응답 상태를 한 번에 비교한다. */
+    /** 기존 V1의 필드명과 순서를 그대로 유지한다. */
+    record Detail(UUID orderId, String sku, int quantity, long amount, String payment,
+                  Instant paidAt, OrderQueries.Delivery delivery) {}
+
+    /** 한 상품만 표현할 수 있는 V1에서 여러 품목을 임의로 축약하지 않는다. */
     @GetMapping("/v1/orders/{id}")
-    OrderQueries.Detail detail(@PathVariable UUID id) {
-        return queries.detail(id);
+    Detail detail(@PathVariable UUID id) {
+        var basket = queries.basketDetail(id);
+        if (basket.items().size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "여러 품목은 V2 주문 상세에서 조회해 주세요.");
+        }
+        var item = basket.items().getFirst();
+        return new Detail(id, item.sku(), item.quantity(), basket.amount(),
+                basket.payment(), basket.paidAt(), basket.delivery());
     }
 
     /** 주문 당시의 품목별 단가·소계와 주문 전체의 승인·전달 상태를 조회한다. */
@@ -92,5 +104,16 @@ class OrderApi {
     List<OrderQueries.Sales> sales(@RequestParam LocalDate date,
                                    @RequestParam(required = false) String sku) {
         return queries.dailySales(date, sku);
+    }
+
+    /** 업무상 거절만 기존 HTTP 상태로 변환한다. 예기치 않은 DB 실패를 정상 응답으로 바꾸지 않는다. */
+    @ExceptionHandler(OrderFailure.class)
+    void handleOrderFailure(OrderFailure failure, HttpServletResponse response) throws java.io.IOException {
+        HttpStatus status = switch (failure.reason()) {
+            case EMPTY_BASKET, QUANTITY_LIMIT, UNKNOWN_PRODUCT -> HttpStatus.BAD_REQUEST;
+            case ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case REQUEST_KEY_CONFLICT, AMOUNT_MISMATCH, SCENARIO_CONFLICT -> HttpStatus.CONFLICT;
+        };
+        response.sendError(status.value());
     }
 }

@@ -20,6 +20,8 @@ Docker Compose와 PowerShell 7로 검증했다. 저장소 루트에서 실행한
 
 [여러 상품을 한 번에 주문하기](docs/여러_상품을_한_번에_주문하기.md)에서 주문 마스터와 상세의 JPA 관계, 중복 방지, 상품별 매출 계산을 따라갈 수 있다.
 
+[주문 코드로 배우는 클린 아키텍처](docs/주문_코드로_배우는_클린_아키텍처.md)에서 기존 코드와 새 코드를 비교하고 DB 없이 주문 규칙을 검증하는 방법을 익힐 수 있다.
+
 ```powershell
 ./scripts/demo.ps1 -Start
 ```
@@ -81,10 +83,10 @@ sequenceDiagram
     W->>D: 전송 확인 시각 기록
 ```
 
-- **주문 중복 방지** — Redis가 최근 요청 키를 기억한다. 캐시 적중 시 먼저 주문을 조회하고, 키가 사라졌거나 Redis가 응답하지 않아도 PostgreSQL 유일 제약으로 중복 생성을 막는다. [주문 처리](src/main/java/io/github/ryucho7/orderflow/OrderService.java)
+- **주문 중복 방지** — Redis가 최근 요청 키를 기억한다. 캐시 적중 시 먼저 주문을 조회하고, 키가 사라졌거나 Redis가 응답하지 않아도 PostgreSQL 유일 제약으로 중복 생성을 막는다. [주문 처리](src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java)
 - **결제 승인** — JPA로 대상 행을 잠근다. 결제 시각과 전송 대기 행을 함께 커밋해 승인만 기록되고 전달할 작업이 사라지는 경우를 막는다. [테이블 정의](src/main/resources/db/migration/V1__order_flow.sql)
-- **전달 복구** — 워커가 PostgreSQL의 `SKIP LOCKED`로 전송할 행을 선점한다. POS는 주문 ID에 유일 제약을 두고 재요청에도 기존 접수를 인정한다. 오래된 시도의 응답은 현재 상태를 덮어쓸 수 없다. [워커 선점 및 확인](src/main/java/io/github/ryucho7/orderflow/Outbox.java)
-- **매출 조회** — QueryDSL로 한국시간 승인일의 자정부터 다음 날 자정 직전까지 상품별 건수와 금액을 집계한다. 미승인 주문은 제외하고 전달 대기 중인 승인 주문은 포함한다. [조회 코드](src/main/java/io/github/ryucho7/orderflow/OrderQueries.java)
+- **전달 복구** — 워커가 PostgreSQL의 `SKIP LOCKED`로 전송할 행을 선점한다. POS는 주문 ID에 유일 제약을 두고 재요청에도 기존 접수를 인정한다. 오래된 시도의 응답은 현재 상태를 덮어쓸 수 없다. [워커 선점 및 확인](src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Outbox.java)
+- **매출 조회** — QueryDSL로 한국시간 승인일의 자정부터 다음 날 자정 직전까지 상품별 건수와 금액을 집계한다. 미승인 주문은 제외하고 전달 대기 중인 승인 주문은 포함한다. [조회 코드](src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderViews.java)
 
 ## API
 

@@ -47,6 +47,14 @@ class PurchaseTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** 복원 시 주문 총액과 품목 합계가 다르면 결제에 사용할 수 있는 주문으로 만들지 않는다. */
+    @Test
+    void restoringOrderRequiresMatchingLineTotals() {
+        var original = Purchase.place("restore", TEA, TWO, START);
+        assertThatThrownBy(() -> Purchase.restore(original.id(), original.requestKey(), original.items(),
+                5000, START, null)).isInstanceOf(IllegalStateException.class);
+    }
+
     /** 기존 주문은 주문 당시 가격을 보존하며 새 가격은 다음 주문부터 적용된다. */
     @Test
     void priceChangeAppliesOnlyToNewOrders() {

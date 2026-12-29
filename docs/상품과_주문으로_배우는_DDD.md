@@ -16,13 +16,13 @@
 
 | 이전에 OrderService가 하던 일 | 지금 담당하는 코드 | 확인할 질문 |
 | --- | --- | --- |
-| 가격표에서 상품 찾기 | [ProductCatalog.findBySku](../src/main/java/io/github/ryucho7/orderflow/product/ProductCatalog.java#L21) | 지금 이 상품을 주문할 수 있는가? |
+| 가격표에서 상품 찾기 | [ProductCatalog.findBySku](../src/main/java/io/github/ryucho7/orderflow/adapter/catalog/ProductCatalog.java#L23) | 지금 이 상품을 주문할 수 있는가? |
 | 단가와 수량 곱하기 | [Product.priceFor](../src/main/java/io/github/ryucho7/orderflow/product/domain/Product.java#L18) | 이 상품을 두 잔 사면 얼마인가? |
-| 저장할 주문 값 조립 | [Purchase.place](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L51) | 주문 시점에 무엇을 확정할까? |
-| 상품 코드와 수량 대조 | [Purchase.matches](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L81) | 같은 키에 다른 주문 내용을 보냈는가? |
-| 승인 금액 검사와 시각 대입 | [Purchase.approve](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L97) | 이 주문이 지금 최초 승인되는가? |
+| 저장할 주문 값 조립 | [Purchase.place](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L66) | 주문 시점에 무엇을 확정할까? |
+| 상품 코드와 수량 대조 | [Purchase.matches](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L77) | 같은 키에 다른 주문 내용을 보냈는가? |
+| 승인 금액 검사와 시각 대입 | [Purchase.approve](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L93) | 이 주문이 지금 최초 승인되는가? |
 
-[OrderService](../src/main/java/io/github/ryucho7/orderflow/OrderService.java)는 여전히 중요하다. 어떤 순서로 상품과 주문을 조회할지, 어느 작업을 한 트랜잭션에서 끝낼지, 처리 결과를 어떤 HTTP 상태로 반환할지 조정한다.
+[OrderService](../src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java)는 주문 처리 순서를 조정한다. 트랜잭션은 TransactionalOrders가, HTTP 응답은 OrderApi가 맡는다.
 
 ## 2. 같은 두 잔과 서로 다른 두 주문
 
@@ -45,25 +45,25 @@ var order = Purchase.place("lesson-01", tea, two, Instant.now());
 `Purchase.place`가 만드는 각 `OrderItem`에서 상품 코드와 소계가 확정된다.
 
 ```java
-this.sku = product.sku();
-this.amount = product.priceFor(quantity);
+return new OrderItem(product.sku(), quantity.value(),
+        product.unitPrice(), product.priceFor(quantity));
 ```
 
 나중에 승인할 때 `catalog.findBySku(...)`를 다시 호출해 금액을 계산하면 첫 주문이 8,000원으로 바뀔 수 있다. 그래서 주문은 당시 총액을 보존하고, 승인과 매출 집계는 그 금액을 사용한다.
 
 ## 3. 새 주문 후보와 DB에 저장된 주문의 차이
 
-[OrderService.place](../src/main/java/io/github/ryucho7/orderflow/OrderService.java#L58)를 연다. 처음 보는 요청 키는 다음 두 줄을 지난다.
+[OrderService.place](../src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java#L34)를 연다. 처음 보는 요청 키는 다음 두 줄을 지난다.
 
 ```java
-Purchase candidate = Purchase.place(key, selections, clock.instant());
-return orders.insertOrLoad(candidate);
+var requested = quantities(items);
+Purchase order = orders.insertOrLoad(key, () -> createOrder(key, requested));
 ```
 
-`candidate`는 아직 저장 여부가 결정되지 않은 주문이다. 가격이 오른 후 Redis의 키가 사라진 상황을 따라가 보자.
+`createOrder`는 저장소가 실제로 신규 주문 후보를 필요로 할 때만 호출한다. 가격이 오른 후 Redis의 키가 사라진 상황을 따라가 보자.
 
 1. 현재 가격표로 만든 후보는 8,000원이다.
-2. [Purchases.insertOrLoad](../src/main/java/io/github/ryucho7/orderflow/Purchases.java#L28)가 같은 키로 저장을 시도한다. DB에 이미 주문 A가 있어 `ON CONFLICT (request_key) DO NOTHING`이 신규 입력을 건너뛴다.
+2. [Purchases.insertOrLoad](../src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java#L30)가 같은 키로 저장을 시도한다. DB에 이미 주문 A가 있어 `ON CONFLICT (request_key) DO NOTHING`이 신규 입력을 건너뛴다.
 3. 요청 키로 다시 읽은 행은 주문 A이며 금액은 6,000원이다.
 4. `order.matches(requested)`는 상품 코드와 수량을 확인한다. 같으면 기존 주문 A를 반환하고 수량을 한 잔으로 바꿔 보냈다면 409로 거절한다.
 
@@ -86,7 +86,7 @@ order.approve(amount, clock.instant())
 
 이미 승인된 주문도 먼저 금액을 확인한다. 순서를 뒤집으면 틀린 금액이 재승인 성공으로 처리될 수 있다. 장애 시나리오가 바뀐 재요청도 서비스가 409로 거절한다.
 
-주문 상태를 바꾼 직후 트랜잭션이 끝나는 것은 아니다. [OrderService.approve](../src/main/java/io/github/ryucho7/orderflow/OrderService.java#L82)에서 전송 대기 행까지 저장하고 커밋해야 한다. 저장 실패 시 두 변경을 함께 롤백한다. 실제 POS의 접수 확인은 그 이후다.
+주문 상태를 바꾼 직후 트랜잭션이 끝나는 것은 아니다. [OrderService.approve](../src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java#L68)에서 전송 대기 행까지 저장하고 커밋해야 한다. 저장 실패 시 두 변경을 함께 롤백한다. 실제 POS의 접수 확인은 그 이후다.
 
 ## 5. 직접 디버깅해 보기
 
@@ -106,7 +106,7 @@ Docker를 실행하고 [OrderFlowTest](../src/test/java/io/github/ryucho7/orderf
 mvn -B -ntp "-Dtest=OrderFlowTest#repricingAfterCacheExpiryPreservesExistingOrderAndDailySales" test
 ```
 
-두 번째 주문 요청에서 `orders.insertOrLoad(candidate)` 직전과 `order.matches(...)` 직전에 차례대로 중단점을 둔다. `candidate.amount()`와 `order.amount()`가 서로 다른 이유를 설명할 수 있으면 이번 실습의 핵심을 이해한 것이다.
+두 번째 주문 요청에서 `Purchases.insertOrLoad`의 `candidate.amount()`와 `OrderService.place`의 `order.matches(...)` 직전 `order.amount()`를 비교한다. 후보 8,000원과 저장된 주문 6,000원이 서로 다른 이유를 설명해 본다.
 
 ## 6. 이번 설계의 범위
 
