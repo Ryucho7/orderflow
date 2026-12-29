@@ -18,9 +18,9 @@
 | --- | --- | --- |
 | 가격표에서 상품 찾기 | [ProductCatalog.findBySku](../src/main/java/io/github/ryucho7/orderflow/product/ProductCatalog.java#L21) | 지금 이 상품을 주문할 수 있는가? |
 | 단가와 수량 곱하기 | [Product.priceFor](../src/main/java/io/github/ryucho7/orderflow/product/domain/Product.java#L18) | 이 상품을 두 잔 사면 얼마인가? |
-| 저장할 주문 값 조립 | [Purchase.place](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L35) | 주문 시점에 무엇을 확정할까? |
-| 상품 코드와 수량 대조 | [Purchase.matches](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L50) | 같은 키에 다른 주문 내용을 보냈는가? |
-| 승인 금액 검사와 시각 대입 | [Purchase.approve](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L61) | 이 주문이 지금 최초 승인되는가? |
+| 저장할 주문 값 조립 | [Purchase.place](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L51) | 주문 시점에 무엇을 확정할까? |
+| 상품 코드와 수량 대조 | [Purchase.matches](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L81) | 같은 키에 다른 주문 내용을 보냈는가? |
+| 승인 금액 검사와 시각 대입 | [Purchase.approve](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java#L97) | 이 주문이 지금 최초 승인되는가? |
 
 [OrderService](../src/main/java/io/github/ryucho7/orderflow/OrderService.java)는 여전히 중요하다. 어떤 순서로 상품과 주문을 조회할지, 어느 작업을 한 트랜잭션에서 끝낼지, 처리 결과를 어떤 HTTP 상태로 반환할지 조정한다.
 
@@ -38,34 +38,34 @@ var order = Purchase.place("lesson-01", tea, two, Instant.now());
 - [Product](../src/main/java/io/github/ryucho7/orderflow/product/domain/Product.java)는 현재 상품 코드와 단가를 담는 불변 객체다. `priceFor(two)`가 6,000을 돌려준다. 가격표의 저장 방식은 주문이 알 필요가 없다.
 - [Purchase](../src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java)는 **엔티티**다. 같은 차 두 잔을 사도 별도 주문이면 고유 ID가 다르다. 금액을 승인해도 주문 ID는 유지된다.
 
-주문 한 건에서 지켜야 할 규칙은 `Purchase`가 관리한다. 이처럼 외부 코드가 일관성 있는 변경을 요청하는 진입점을 **애그리거트 루트**라고 부른다. 현재는 단일 상품 주문이므로 하나의 엔티티로 충분하다.
+주문 한 건에서 지켜야 할 규칙은 `Purchase`가 관리한다. 이처럼 외부 코드가 일관성 있는 변경을 요청하는 진입점을 **애그리거트 루트**라고 부른다. 주문은 여러 `OrderItem`을 소유하며 주문 전체 금액으로 한 번만 승인한다.
 
 ### 왜 주문에 상품 코드를 복사할까?
 
-`Purchase.place`에서 다음 두 값이 확정된다.
+`Purchase.place`가 만드는 각 `OrderItem`에서 상품 코드와 소계가 확정된다.
 
 ```java
-order.sku = product.sku();
-order.amount = product.priceFor(quantity);
+this.sku = product.sku();
+this.amount = product.priceFor(quantity);
 ```
 
 나중에 승인할 때 `catalog.findBySku(...)`를 다시 호출해 금액을 계산하면 첫 주문이 8,000원으로 바뀔 수 있다. 그래서 주문은 당시 총액을 보존하고, 승인과 매출 집계는 그 금액을 사용한다.
 
 ## 3. 새 주문 후보와 DB에 저장된 주문의 차이
 
-[OrderService.place](../src/main/java/io/github/ryucho7/orderflow/OrderService.java#L39)를 연다. 처음 보는 요청 키는 다음 두 줄을 지난다.
+[OrderService.place](../src/main/java/io/github/ryucho7/orderflow/OrderService.java#L58)를 연다. 처음 보는 요청 키는 다음 두 줄을 지난다.
 
 ```java
-Purchase candidate = Purchase.place(key, product, units, clock.instant());
+Purchase candidate = Purchase.place(key, selections, clock.instant());
 return orders.insertOrLoad(candidate);
 ```
 
 `candidate`는 아직 저장 여부가 결정되지 않은 주문이다. 가격이 오른 후 Redis의 키가 사라진 상황을 따라가 보자.
 
 1. 현재 가격표로 만든 후보는 8,000원이다.
-2. [Purchases.insertOrLoad](../src/main/java/io/github/ryucho7/orderflow/Purchases.java#L22)가 같은 키로 저장을 시도한다. DB에 이미 주문 A가 있어 `ON CONFLICT (request_key) DO NOTHING`이 신규 입력을 건너뛴다.
+2. [Purchases.insertOrLoad](../src/main/java/io/github/ryucho7/orderflow/Purchases.java#L28)가 같은 키로 저장을 시도한다. DB에 이미 주문 A가 있어 `ON CONFLICT (request_key) DO NOTHING`이 신규 입력을 건너뛴다.
 3. 요청 키로 다시 읽은 행은 주문 A이며 금액은 6,000원이다.
-4. `order.matches(sku, units)`는 상품 코드와 수량을 확인한다. 같으면 기존 주문 A를 반환하고 수량을 한 잔으로 바꿔 보냈다면 409로 거절한다.
+4. `order.matches(requested)`는 상품 코드와 수량을 확인한다. 같으면 기존 주문 A를 반환하고 수량을 한 잔으로 바꿔 보냈다면 409로 거절한다.
 
 도메인 객체가 주문 내용을 대조하고 DB가 동시 요청 사이의 유일성을 보장한다. Redis는 조회 순서를 결정한다.
 
@@ -86,7 +86,7 @@ order.approve(amount, clock.instant())
 
 이미 승인된 주문도 먼저 금액을 확인한다. 순서를 뒤집으면 틀린 금액이 재승인 성공으로 처리될 수 있다. 장애 시나리오가 바뀐 재요청도 서비스가 409로 거절한다.
 
-주문 상태를 바꾼 직후 트랜잭션이 끝나는 것은 아니다. [OrderService.approve](../src/main/java/io/github/ryucho7/orderflow/OrderService.java#L59)에서 전송 대기 행까지 저장하고 커밋해야 한다. 저장 실패 시 두 변경을 함께 롤백한다. 실제 POS의 접수 확인은 그 이후다.
+주문 상태를 바꾼 직후 트랜잭션이 끝나는 것은 아니다. [OrderService.approve](../src/main/java/io/github/ryucho7/orderflow/OrderService.java#L82)에서 전송 대기 행까지 저장하고 커밋해야 한다. 저장 실패 시 두 변경을 함께 롤백한다. 실제 POS의 접수 확인은 그 이후다.
 
 ## 5. 직접 디버깅해 보기
 
@@ -110,4 +110,4 @@ mvn -B -ntp "-Dtest=OrderFlowTest#repricingAfterCacheExpiryPreservesExistingOrde
 
 ## 6. 이번 설계의 범위
 
-가격표는 메모리에 있고 주문은 기존 PostgreSQL 테이블을 사용한다. 한 주문에 상품 한 종류만 담을 수 있다. 상품 등록·변경 API, 여러 품목 주문, 테넌트별 가격표는 이후 과제다. 다음에는 여러 품목의 수량과 금액을 `OrderItem`으로 묶고, 기존 단일 상품 API와 호환되는 확장 방식을 설계한다.
+가격표는 메모리에 있고 주문은 기존 PostgreSQL 테이블을 사용한다. [여러 상품을 한 번에 주문하기](여러_상품을_한_번에_주문하기.md)에서 두 품목의 주문과 승인을 추적한다. 상품 등록·변경 API와 테넌트별 가격표는 이후 과제다.

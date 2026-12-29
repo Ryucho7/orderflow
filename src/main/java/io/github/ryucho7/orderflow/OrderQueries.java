@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import io.github.ryucho7.orderflow.order.domain.Purchase;
+import io.github.ryucho7.orderflow.order.domain.QOrderItem;
 import io.github.ryucho7.orderflow.order.domain.QPurchase;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
@@ -34,14 +35,32 @@ class OrderQueries {
     record Detail(UUID orderId, String sku, int quantity, long amount, String payment,
                   Instant paidAt, Outbox.Delivery delivery) {}
 
-    /** 승인 전에는 전송 대기 행이 없으므로 NOT_READY를 반환한다. */
+    /** 상품별 소계와 주문 전체의 결제 금액을 분리해 전달한다. */
+    record ItemDetail(String sku, int quantity, long unitPrice, long amount) {}
+    record BasketDetail(UUID orderId, List<ItemDetail> items, long amount, String payment,
+                        Instant paidAt, Outbox.Delivery delivery) {}
+
+    /** 한 상품만 표현할 수 있는 V1에서 여러 품목을 임의로 축약하지 않는다. */
     Detail detail(UUID id) {
+        BasketDetail basket = basketDetail(id);
+        if (basket.items().size() != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "여러 품목은 V2 주문 상세에서 조회해 주세요.");
+        }
+        ItemDetail item = basket.items().getFirst();
+        return new Detail(id, item.sku(), item.quantity(), basket.amount(),
+                basket.payment(), basket.paidAt(), basket.delivery());
+    }
+
+    /** 품목은 함께 조회하고 승인 전에는 전송 대기 행이 없으므로 NOT_READY를 반환한다. */
+    BasketDetail basketDetail(UUID id) {
         QPurchase p = QPurchase.purchase;
-        Purchase order = query.selectFrom(p).where(p.id.eq(id)).fetchOne();
+        Purchase order = query.selectFrom(p).join(p.items).fetchJoin().where(p.id.eq(id)).fetchOne();
         if (order == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var items = order.items().stream()
+                .map(i -> new ItemDetail(i.sku(), i.quantity(), i.unitPrice(), i.amount())).toList();
         var delivery = order.isPaid() ? outbox.status(id, clock.instant()) :
                 new Outbox.Delivery("NOT_READY", 0, false);
-        return new Detail(id, order.sku(), order.quantity(), order.amount(),
+        return new BasketDetail(id, items, order.amount(),
                 order.isPaid() ? "PAID" : "UNPAID", order.paidAt(), delivery);
     }
 
@@ -57,12 +76,16 @@ class OrderQueries {
         Instant from = date.atStartOfDay(SEOUL).toInstant();
         Instant until = date.plusDays(1).atStartOfDay(SEOUL).toInstant();
         QPurchase p = QPurchase.purchase;
+        QOrderItem item = QOrderItem.orderItem;
         // QueryDSL의 where는 null 조건을 생략한다. 상품 선택을 해제하면 날짜 조건만 남는다.
-        var selectedSku = sku == null || sku.isBlank() ? null : p.sku.eq(sku);
-        return query.select(p.sku, p.id.count(), p.amount.sum()).from(p)
+        var selectedSku = sku == null || sku.isBlank() ? null : item.sku.eq(sku);
+        // 하나의 주문이 여러 행으로 펼쳐지므로 주문 총액 대신 각 품목의 소계를 합산한다.
+        var paidOrders = p.id.countDistinct();
+        var salesAmount = item.amount.sum();
+        return query.select(item.sku, paidOrders, salesAmount).from(p).join(p.items, item)
                 .where(p.paidAt.goe(from), p.paidAt.lt(until), selectedSku)
-                .groupBy(p.sku).orderBy(p.sku.asc()).fetch().stream()
-                .map(row -> new Sales(row.get(p.sku), row.get(p.id.count()), row.get(p.amount.sum())))
+                .groupBy(item.sku).orderBy(item.sku.asc()).fetch().stream()
+                .map(row -> new Sales(row.get(item.sku), row.get(paidOrders), row.get(salesAmount)))
                 .toList();
     }
 }

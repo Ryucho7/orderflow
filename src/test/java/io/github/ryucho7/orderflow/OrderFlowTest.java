@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.ryucho7.orderflow.product.ProductCatalog;
 import io.github.ryucho7.orderflow.product.domain.Product;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,12 +76,180 @@ class OrderFlowTest {
     // 한국시간 2026-12-29 23시 59분 59초다. 1초 후 날짜가 바뀐다.
     static final Instant START = Instant.parse("2026-12-29T14:59:59Z");
     static final String ORDERS = "/api/v1/orders";
+    private static final String V2 = "/api/v2/orders";
+    private static final String TWO_PRODUCTS = """
+            {"items":[{"sku":"COFFEE","quantity":2},{"sku":"TEA","quantity":1}]}
+            """;
 
     /** 테스트 전용 컨테이너의 주문 데이터만 초기화한다. 각 테스트는 서로 다른 요청 키를 쓴다. */
     @BeforeEach
     void reset() {
-        sql.sql("truncate table orders, delivery_outbox, pos_receipts").update();
+        sql.sql("truncate table orders, order_items, delivery_outbox, pos_receipts").update();
         when(clock.instant()).thenReturn(START);
+    }
+
+    /** 별도 스키마에서 이전 버전의 주문을 이관한다. 현재 가격표와 다른 과거 단가도 그대로 보존한다. */
+    @Test
+    void migrationBackfillsHistoricalPricesWithoutChangingPayment() {
+        var migrations = Flyway.configure().dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
+                .schemas("legacy_orders");
+        migrations.target("2").load().migrate();
+        sql.sql("""
+                insert into legacy_orders.orders(id, request_key, sku, quantity, amount, created_at, paid_at)
+                values (gen_random_uuid(), 'old', 'TEA', 2, 5000, now(), now()),
+                       (gen_random_uuid(), 'open', 'COFFEE', 1, 3100, now(), null)
+                """).update();
+        migrations.target("3").load().migrate();
+        assertThat(sql.sql("""
+                select i.unit_price from legacy_orders.orders o
+                join legacy_orders.order_items i on i.order_id = o.id
+                where i.amount = o.amount and i.sku = o.sku and i.quantity = o.quantity
+                order by o.paid_at nulls last
+                """).query(Long.class).list()).containsExactly(2500L, 3100L);
+        assertThat(sql.sql("select count(paid_at) from legacy_orders.orders").query(Integer.class).single()).isOne();
+    }
+
+    /** 여러 상품을 보내고 주문 전체의 ID와 합계를 확인한다. */
+    private UUID basket(String key, String body, long amount) throws Exception {
+        var response = http.perform(post(V2).header("X-Demo-Key", "test-only")
+                        .header("Idempotency-Key", key).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value(amount))
+                .andReturn().getResponse();
+        return UUID.fromString(mapper.readTree(response.getContentAsByteArray()).get("orderId").asText());
+    }
+
+    /** 미승인 주문과 잘못된 부분 승인은 매출에 포함되지 않는다. 합계로 승인한 뒤에는 품목별 소계만 집계한다. */
+    @Test
+    void basketApprovalCountsEachSubtotalAndDeliversOneTicket() throws Exception {
+        UUID id = basket("mixed", TWO_PRODUCTS, 10000);
+        http.perform(get(V2 + "/" + id).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].sku").value("COFFEE"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(3500))
+                .andExpect(jsonPath("$.items[0].quantity").value(2))
+                .andExpect(jsonPath("$.items[0].amount").value(7000))
+                .andExpect(jsonPath("$.items[1].sku").value("TEA"))
+                .andExpect(jsonPath("$.items[1].amount").value(3000))
+                .andExpect(jsonPath("$.amount").value(10000))
+                .andExpect(jsonPath("$.payment").value("UNPAID"));
+        http.perform(get(ORDERS + "/" + id).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isConflict());
+
+        String approval = V2 + "/" + id + "/mock-approval";
+        http.perform(post(approval).header("X-Demo-Key", "test-only").contentType("application/json")
+                        .content("""
+                                {"amount":7000,"scenario":"NORMAL"}
+                                """))
+                .andExpect(status().isConflict());
+        assertThat(worker.deliverNext()).isFalse();
+        assertThat(sales("2026-12-29", null)).isEqualTo(mapper.createArrayNode());
+        for (int i = 0; i < 2; i++) {
+            http.perform(post(approval).header("X-Demo-Key", "test-only").contentType("application/json")
+                            .content("""
+                                    {"amount":10000,"scenario":"NORMAL"}
+                                    """))
+                    .andExpect(status().isNoContent());
+        }
+        assertThat(worker.deliverNext()).isTrue();
+        assertThat(worker.deliverNext()).isFalse();
+        assertThat(sql.sql("select count(*) from pos_receipts").query(Integer.class).single()).isOne();
+        assertThat(sales("2026-12-29", null)).isEqualTo(mapper.readTree("""
+                [{"sku":"COFFEE","paidOrders":1,"amount":7000},
+                 {"sku":"TEA","paidOrders":1,"amount":3000}]
+                """));
+        // 단일 상품을 추가 승인해 V1과 V2의 매출이 같은 날짜에 함께 잡히는지 대조한다.
+        approve(place("extra-tea", "TEA", 1, 3000), Scenario.NORMAL, 3000);
+        http.perform(get("/api/v2/sales").header("X-Demo-Key", "test-only")
+                        .param("date", "2026-12-29").param("sku", "TEA"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].paidOrders").value(2)).andExpect(jsonPath("$[0].amount").value(6000));
+    }
+
+    /** 재요청에서 품목 순서와 줄 수가 달라도 상품별 합계 수량이 같으면 최초 주문을 반환한다. */
+    @Test
+    void reorderedAndSplitLinesReplayWithOriginalPrices() throws Exception {
+        UUID id = basket("reordered", TWO_PRODUCTS, 10000);
+        redisClient.delete("orderflow:seen:reordered");
+        doReturn(Optional.of(new Product("TEA", 4000))).when(catalog).findBySku("TEA");
+        UUID replay = basket("reordered", """
+                {"items":[{"sku":"TEA","quantity":1},{"sku":"COFFEE","quantity":1},{"sku":"COFFEE","quantity":1}]}
+                """, 10000);
+        assertThat(replay).isEqualTo(id);
+        http.perform(post(V2).header("X-Demo-Key", "test-only").header("Idempotency-Key", "reordered")
+                        .contentType("application/json").content(TWO_PRODUCTS.replace("2", "3")))
+                .andExpect(status().isConflict());
+        assertThat(sql.sql("select count(*) from order_items").query(Integer.class).single()).isEqualTo(2);
+        assertThat(sql.sql("select unit_price from order_items where sku='TEA'").query(Long.class).single())
+                .isEqualTo(3000);
+    }
+
+    /** 서로 다른 버전의 동일한 키에 주문을 추가하지 않는다. V2 단일 상품도 V1 상세 형식으로 읽을 수 있다. */
+    @Test
+    void bothVersionsShareTheSameIdempotencyKey() throws Exception {
+        UUID id = basket("shared", """
+                {"items":[{"sku":"COFFEE","quantity":1},{"sku":"COFFEE","quantity":1}]}
+                """, 7000);
+        assertThat(place("shared")).isEqualTo(id);
+        http.perform(get(ORDERS + "/" + id).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sku").value("COFFEE"))
+                .andExpect(jsonPath("$.quantity").value(2)).andExpect(jsonPath("$.items").doesNotExist());
+        http.perform(post(V2).header("X-Demo-Key", "test-only").header("Idempotency-Key", "shared")
+                        .contentType("application/json").content(TWO_PRODUCTS))
+                .andExpect(status().isConflict());
+        assertThat(sql.sql("select count(*) from order_items").query(Integer.class).single()).isOne();
+    }
+
+    /** 잘못된 품목 하나로 전체 요청이 거절되며 같은 상품의 수량을 나눠 한도를 넘길 수 없다. */
+    @Test
+    void invalidBasketsLeaveNoRows() throws Exception {
+        for (String lines : List.of("[]", "[null]", "[{}]", """
+                [{"sku":"TEA","quantity":1},{"sku":"UNKNOWN","quantity":2}]
+                """, """
+                [{"sku":"TEA","quantity":60},{"sku":"TEA","quantity":41}]
+                """, """
+                [{"sku":"TEA","quantity":0}]
+                """, """
+                [{"sku":"TEA","quantity":1,"unitPrice":1}]
+                """)) {
+            http.perform(post(V2).header("X-Demo-Key", "test-only").header("Idempotency-Key", "invalid-basket")
+                            .contentType("application/json").content("{\"items\":" + lines + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        http.perform(post(V2).header("Idempotency-Key", "missing-key")
+                        .contentType("application/json").content(TWO_PRODUCTS))
+                .andExpect(status().isUnauthorized());
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isZero();
+        assertThat(sql.sql("select count(*) from order_items").query(Integer.class).single()).isZero();
+    }
+
+    /** 두 번째 품목 입력이 실패하면 앞서 입력한 주문과 첫 품목도 롤백하고 같은 키를 다시 쓸 수 있다. */
+    @Test
+    void itemFailureRollsBackTheEntireBasket() throws Exception {
+        sql.sql("alter table order_items add constraint test_reject_tea check (sku <> 'TEA')").update();
+        try {
+            assertThatThrownBy(() -> basket("failed-line", TWO_PRODUCTS, 10000))
+                    .hasRootCauseInstanceOf(org.postgresql.util.PSQLException.class);
+        } finally {
+            sql.sql("alter table order_items drop constraint test_reject_tea").update();
+        }
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isZero();
+        assertThat(sql.sql("select count(*) from order_items").query(Integer.class).single()).isZero();
+        assertThat(redisClient.hasKey("orderflow:seen:failed-line")).isFalse();
+        basket("failed-line", TWO_PRODUCTS, 10000);
+    }
+
+    /** 같은 장바구니가 동시에 접수돼도 하나의 주문과 두 품목만 저장한다. */
+    @Test
+    void concurrentBasketRequestsPersistOneSetOfItems() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(12)) {
+            var tasks = Collections.<Callable<UUID>>nCopies(12, () -> basket("race-basket", TWO_PRODUCTS, 10000));
+            var results = pool.invokeAll(tasks);
+            UUID id = results.getFirst().get();
+            for (var result : results) assertThat(result.get()).isEqualTo(id);
+        }
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isOne();
+        assertThat(sql.sql("select count(*) from order_items").query(Integer.class).single()).isEqualTo(2);
     }
 
     /** 기본 장애 실험은 커피 두 잔을 주문한다. */

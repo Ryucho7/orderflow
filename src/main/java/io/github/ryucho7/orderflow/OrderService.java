@@ -1,7 +1,10 @@
 package io.github.ryucho7.orderflow;
 
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import io.github.ryucho7.orderflow.order.domain.Purchase;
@@ -31,21 +34,41 @@ class OrderService {
     /** 같은 주문을 재요청하면 최초 주문 ID와 당시 금액을 그대로 반환한다. */
     record Placement(UUID orderId, long amount) {}
 
+    /** 단일 상품 요청과 여러 품목 요청을 같은 입력으로 변환한다. */
+    record RequestedItem(String sku, SaleQuantity quantity) {}
+
+    /** 같은 상품을 여러 줄로 보내도 합산한 수량에 상품별 한도를 적용한다. */
+    private Map<String, SaleQuantity> quantities(List<RequestedItem> items) {
+        if (items.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var quantities = new TreeMap<String, SaleQuantity>();
+        for (RequestedItem item : items) {
+            SaleQuantity previous = quantities.get(item.sku());
+            int total = item.quantity().value() + (previous == null ? 0 : previous.value());
+            if (total > SaleQuantity.MAX) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            quantities.put(item.sku(), new SaleQuantity(total));
+        }
+        return quantities;
+    }
+
     /**
      * 키가 같아도 상품이나 수량이 다르면 409로 거절한다.
      * Redis 조회 결과는 SELECT와 INSERT 중 어느 쪽을 먼저 시도할지에만 영향을 준다.
      */
     @Transactional
-    Placement place(String key, String sku, int quantity, boolean seen) {
-        SaleQuantity units = new SaleQuantity(quantity);
+    Placement place(String key, List<RequestedItem> items, boolean seen) {
+        var requested = quantities(items);
         Optional<Purchase> prior = seen ? orders.findByRequestKey(key) : Optional.empty();
         Purchase order = prior.orElseGet(() -> {
-            Product product = catalog.findBySku(sku)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
-            Purchase candidate = Purchase.place(key, product, units, clock.instant());
+            // 모든 상품을 검증한 뒤 주문을 저장한다. 단가와 소계는 클라이언트에서 받지 않는다.
+            var selections = requested.entrySet().stream().map(entry -> {
+                Product product = catalog.findBySku(entry.getKey())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
+                return new Purchase.Selection(product, entry.getValue());
+            }).toList();
+            Purchase candidate = Purchase.place(key, selections, clock.instant());
             return orders.insertOrLoad(candidate);
         });
-        if (!order.matches(sku, units)) {
+        if (!order.matches(requested)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         return new Placement(order.id(), order.amount());

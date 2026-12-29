@@ -1,6 +1,8 @@
 package io.github.ryucho7.orderflow.order.domain;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 import io.github.ryucho7.orderflow.product.domain.Product;
 import io.github.ryucho7.orderflow.product.domain.SaleQuantity;
@@ -16,6 +18,34 @@ class PurchaseTest {
     private static final SaleQuantity TWO = new SaleQuantity(2);
     // 한국시간 2026-12-29 23시 59분 59초를 기준으로 날짜를 넘긴 재시도도 검증한다.
     private static final Instant START = Instant.parse("2026-12-29T14:59:59Z");
+
+    /** 두 상품의 소계를 합치고 외부에서 품목 목록을 수정해 합계를 어긋나게 할 수 없도록 한다. */
+    @Test
+    void onePurchaseOwnsItsItemsAndAcceptsOnlyTheTotal() {
+        Product coffee = new Product("COFFEE", 3500);
+        SaleQuantity one = new SaleQuantity(1);
+        Purchase order = Purchase.place("basket", List.of(
+                new Purchase.Selection(TEA, one), new Purchase.Selection(coffee, TWO)), START);
+        assertThat(order.items()).extracting(OrderItem::sku).containsExactly("COFFEE", "TEA");
+        assertThat(order.items()).extracting(OrderItem::amount).containsExactly(7000L, 3000L);
+        assertThat(order.amount()).isEqualTo(10000);
+        assertThat(order.matches(Map.of("TEA", one, "COFFEE", TWO))).isTrue();
+        assertThat(order.matches("TEA", one)).isFalse();
+        assertThatThrownBy(() -> order.items().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(order.approve(7000, START)).isEqualTo(AMOUNT_MISMATCH);
+        assertThat(order.approve(10000, START)).isEqualTo(FIRST_APPROVAL);
+    }
+
+    /** 도메인에 직접 빈 목록이나 서로 다른 가격의 동일 상품을 주입할 수 없다. */
+    @Test
+    void aggregateRequiresNonemptyUniqueProducts() {
+        assertThatThrownBy(() -> Purchase.place("empty", List.of(), START))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Purchase.place("duplicate", List.of(
+                new Purchase.Selection(TEA, TWO),
+                new Purchase.Selection(new Product("TEA", 4000), TWO)), START))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 
     /** 기존 주문은 주문 당시 가격을 보존하며 새 가격은 다음 주문부터 적용된다. */
     @Test
