@@ -1,0 +1,6 @@
+# 빌드 입력에 필요한 파일만 전송한다.
+**
+!pom.xml
+!src/
+!src/main/
+!src/main/**

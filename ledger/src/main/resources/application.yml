@@ -1,0 +1,10 @@
+# 별도의 PostgreSQL 계정과 볼륨을 사용한다. 주문 DB를 참조하지 않는다.
+spring:
+  application.name: ledger
+  datasource:
+    url: jdbc:postgresql://ledger-db:5432/ledger
+    username: ledger
+    password: ${LEDGER_PASSWORD}
+server:
+  error.include-message: never
+  error.include-stacktrace: never

@@ -47,6 +47,7 @@ class ApiSecurity {
                                     .requestMatchers(method, api + "/sales").hasRole("REPORT");
                         }
                     }
+                    rules.requestMatchers(HttpMethod.GET, "/api/v2/ledger").hasRole("REPORT");
                     rules.anyRequest().denyAll();
                 }).build();
     }
