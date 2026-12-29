@@ -34,6 +34,10 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/**
+ * 실제 PostgreSQL·Redis 컨테이너와 MockMvc를 사용해 API부터 DB까지 검증한다.
+ * 스케줄러를 끄고 시계를 제어한다. Redis 장애는 예외를 주입하며 POS는 모의 구현을 사용한다.
+ */
 @Testcontainers
 @SpringBootTest(properties = {"orderflow.worker-enabled=false", "DEMO_KEY=test-only"})
 @AutoConfigureMockMvc
@@ -59,15 +63,18 @@ class OrderFlowTest {
     @Autowired Outbox outbox;
     @MockitoBean Clock clock;
     @MockitoSpyBean StringRedisTemplate redisClient;
+    // 한국시간 2026-12-29 23시 59분 59초다. 1초 후 날짜가 바뀐다.
     static final Instant START = Instant.parse("2026-12-29T14:59:59Z");
     static final String ORDERS = "/api/v1/orders";
 
+    /** 테스트 전용 컨테이너의 주문 데이터만 초기화한다. 각 테스트는 서로 다른 요청 키를 쓴다. */
     @BeforeEach
     void reset() {
         sql.sql("truncate table orders, delivery_outbox, pos_receipts").update();
         when(clock.instant()).thenReturn(START);
     }
 
+    /** 모든 시나리오에서 같은 상품과 수량으로 서버의 가격 계산까지 검증한다. */
     UUID place(String key) throws Exception {
         var response = http.perform(post(ORDERS).header("X-Demo-Key", "test-only")
                         .header("Idempotency-Key", key).contentType("application/json")
@@ -79,6 +86,7 @@ class OrderFlowTest {
         return UUID.fromString(mapper.readTree(response.getContentAsString()).get("orderId").asText());
     }
 
+    /** 모의 승인 성공 응답을 확인한다. POS 접수는 각 테스트가 별도로 검증한다. */
     void approve(UUID id, Scenario mode) throws Exception {
         http.perform(post(ORDERS + "/" + id + "/mock-approval").header("X-Demo-Key", "test-only")
                         .contentType("application/json").content("""
@@ -87,6 +95,7 @@ class OrderFlowTest {
                 .andExpect(status().isNoContent());
     }
 
+    /** 첫 접수는 커밋됐지만 응답이 유실됐다. 재시도 후에도 POS 기록은 한 건이어야 한다. */
     @Test
     void lostAcknowledgementDoesNotPrintTwice() throws Exception {
         UUID id = place("ack-lost");
@@ -100,6 +109,7 @@ class OrderFlowTest {
         assertThat(sql.sql("select count(*) from pos_receipts").query(Integer.class).single()).isOne();
     }
 
+    /** Redis 읽기와 쓰기에 연결 예외를 주입해 DB만으로 같은 주문 ID를 보존하는지 검사한다. */
     @Test
     void failedRedisReadsAndWritesDoNotDuplicateOrLoseAnOrder() throws Exception {
         String key = "orderflow:seen:redis-unavailable";
@@ -111,6 +121,7 @@ class OrderFlowTest {
         assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isOne();
     }
 
+    /** 캐시에 키만 남은 경우에도 DB 주문이 실제로 생성돼야 한다. */
     @Test
     void staleRedisHintCannotInventAnOrder() throws Exception {
         String key = "orderflow:seen:stale";
@@ -119,6 +130,7 @@ class OrderFlowTest {
         assertThat(sql.sql("select id from orders").query(UUID.class).single()).isEqualTo(id);
     }
 
+    /** 동일 주문 생성과 모의 승인을 각각 12개 스레드로 요청해 주문과 전송 대기 행이 하나씩인지 확인한다. */
     @Test
     void concurrentRetriesCreateOneOrderAndOneDelivery() throws Exception {
         try (var pool = Executors.newFixedThreadPool(12)) {
@@ -139,6 +151,7 @@ class OrderFlowTest {
         assertThat(worker.deliverNext()).isFalse();
     }
 
+    /** 인증 실패, 수량 오류, 중복 키 충돌, 금액 불일치로 결제나 전송이 발생하지 않아야 한다. */
     @Test
     void invalidRequestsCannotApproveAnOrder() throws Exception {
         http.perform(post(ORDERS).contentType("application/json").content("{}"))
@@ -166,6 +179,7 @@ class OrderFlowTest {
         assertThat(worker.deliverNext()).isFalse();
     }
 
+    /** 한국시간 자정 전후를 분리하고, 미승인 주문은 빼고, 전송 전 승인 건은 집계한다. */
     @Test
     void reportUsesPaidTimeInSeoulEvenBeforeAcknowledgement() throws Exception {
         UUID first = place("before");
@@ -182,6 +196,7 @@ class OrderFlowTest {
         }
     }
 
+    /** 먼저 선점한 워커의 늦은 응답으로 새 시도가 완료 처리되는 일을 막는다. */
     @Test
     void crashedWorkerLosesItsLeaseAndCannotOverrideNewClaim() throws Exception {
         UUID id = place("crash");
@@ -194,6 +209,7 @@ class OrderFlowTest {
         assertThat(outbox.status(id, START).state()).isEqualTo("PENDING");
     }
 
+    /** 시도 상한 이후에는 자동 전송을 멈추고 결제는 승인 상태로 보존한다. */
     @Test
     void offlinePosStopsAfterFiveAttemptsWithoutChangingPayment() throws Exception {
         UUID id = place("offline");
@@ -210,6 +226,7 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$.delivery.posReceived").value(false));
     }
 
+    /** 전송 대기 행을 미리 만들어 기본 키 충돌을 유도하고 승인 트랜잭션 전체의 롤백을 확인한다. */
     @Test
     void outboxFailureRollsBackApproval() throws Exception {
         UUID id = place("rollback");

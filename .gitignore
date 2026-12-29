@@ -5,6 +5,7 @@ target/
 .settings/
 .project
 .classpath
+# 로컬 실행용 키와 환경별 설정 파일은 커밋하지 않는다.
 .env
 .env.*
 *.log

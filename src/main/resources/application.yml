@@ -1,3 +1,4 @@
+# 실행에 필요한 DB 비밀번호와 데모 키는 환경 변수에서 읽는다.
 spring:
   application.name: orderflow
   datasource:
@@ -5,13 +6,16 @@ spring:
     username: orderflow
     password: ${DB_PASSWORD}
   jpa:
+    # 조회 중 지연 로딩으로 추가 SQL이 실행되지 않게 영속성 컨텍스트를 서비스 경계에 둔다.
     open-in-view: false
     hibernate.ddl-auto: validate
   data.redis:
     host: ${REDIS_HOST:localhost}
+    # Redis 장애로 주문 처리가 길게 지연되지 않도록 연결과 응답 대기를 제한한다.
     connect-timeout: 300ms
     timeout: 300ms
     repositories.enabled: false
+  # 잘못된 필드나 소수 수량으로 주문을 생성하는 실수를 방지한다.
   jackson:
     deserialization.fail-on-unknown-properties: true
     deserialization.accept-float-as-int: false
@@ -21,4 +25,5 @@ server:
   error.include-message: never
 orderflow:
   demo-key: ${DEMO_KEY}
+  # 통합 테스트는 스케줄러만 비활성화하고 워커를 직접 실행한다.
   worker-enabled: true

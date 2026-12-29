@@ -1,3 +1,4 @@
+# 푸시와 PR에서 JDK 21 및 일회성 DB 컨테이너로 테스트한다. 배포 권한은 부여하지 않는다.
 name: Verify OrderFlow
 on: [push, pull_request]
 permissions:

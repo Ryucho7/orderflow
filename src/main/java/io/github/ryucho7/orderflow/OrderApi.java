@@ -14,6 +14,10 @@ import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 단일 매장 데모의 주문·승인·조회 진입점이다. 모든 경로는 DemoAccessFilter를 거친다.
+ * 모의 승인 호출은 실제 결제사 인증이나 결제 요청을 수행하지 않는다.
+ */
 @RestController
 @RequestMapping("/api/v1")
 class OrderApi {
@@ -28,8 +32,10 @@ class OrderApi {
     }
 
     record Cart(@NotBlank String sku, @Min(1) @Max(100) int quantity) {}
+    /** amount는 원 단위 대조 금액이고 scenario는 모의 POS의 응답 방식을 지정한다. */
     record Approval(@Positive long amount, @NotNull Scenario scenario) {}
 
+    /** 주문을 저장하고 커밋이 끝난 뒤 캐시를 갱신한다. 같은 요청은 같은 응답을 돌려준다. */
     @PostMapping("/orders")
     OrderService.Placement place(
             @RequestHeader("Idempotency-Key") @Pattern(regexp = "[a-zA-Z0-9_-]{1,80}") String key,
@@ -40,17 +46,20 @@ class OrderApi {
         return result;
     }
 
+    /** 204는 모의 승인과 전송 대기 기록이 커밋됐음을 뜻한다. POS 접수 여부는 조회 API로 확인한다. */
     @PostMapping("/orders/{id}/mock-approval")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void approve(@PathVariable UUID id, @Valid @RequestBody Approval approval) {
         service.approve(id, approval.amount(), approval.scenario());
     }
 
+    /** 결제 상태와 POS 접수·응답 상태를 한 번에 비교한다. */
     @GetMapping("/orders/{id}")
     OrderQueries.Detail detail(@PathVariable UUID id) {
         return queries.detail(id);
     }
 
+    /** 한국시간 승인일을 기준으로 상품별 건수와 금액을 조회한다. */
     @GetMapping("/sales")
     List<OrderQueries.Sales> sales(@RequestParam LocalDate date) {
         return queries.dailySales(date);

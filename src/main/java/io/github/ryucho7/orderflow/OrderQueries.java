@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/** QueryDSL로 주문 상태와 매출을 읽는다. 조회 요청은 결제나 전송 상태를 변경하지 않는다. */
 @Service
 @Transactional(readOnly = true)
 class OrderQueries {
@@ -31,6 +32,7 @@ class OrderQueries {
     record Detail(UUID orderId, String sku, int quantity, long amount, String payment,
                   Instant paidAt, Outbox.Delivery delivery) {}
 
+    /** 승인 전에는 전송 대기 행이 없으므로 NOT_READY를 반환한다. */
     Detail detail(UUID id) {
         QPurchase p = QPurchase.purchase;
         Purchase order = query.selectFrom(p).where(p.id.eq(id)).fetchOne();
@@ -43,7 +45,12 @@ class OrderQueries {
 
     record Sales(String sku, long paidOrders, long amount) {}
 
+    /**
+     * 승인일별 상품 매출을 계산한다. 승인 전 주문은 제외하고 POS 응답을 기다리는 승인 건은 포함한다.
+     * 시작 시각을 포함하고 다음 날 시작 시각을 제외해 자정의 거래가 양일에 중복 집계되지 않게 한다.
+     */
     List<Sales> dailySales(LocalDate date) {
+        // 컬럼에 날짜 함수를 씌우지 않고 경계값 두 개를 변환해 paid_at 인덱스를 사용할 수 있게 한다.
         Instant from = date.atStartOfDay(SEOUL).toInstant();
         Instant until = date.plusDays(1).atStartOfDay(SEOUL).toInstant();
         QPurchase p = QPurchase.purchase;
