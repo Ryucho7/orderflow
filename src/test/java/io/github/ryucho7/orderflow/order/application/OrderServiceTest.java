@@ -35,15 +35,15 @@ class OrderServiceTest {
     /** 주문 후보가 필요한 경우에만 주입한 상품 조회 함수를 사용해 두 줄을 한 품목으로 합친다. */
     @Test
     void placeCombinesQuantitiesBeforePricing() {
-        when(orders.insertOrLoad(eq("new"), any())).thenAnswer(call -> {
-            Supplier<Purchase> create = call.getArgument(1);
+        when(orders.insertOrLoad(eq("buyer-a"), eq("new"), any())).thenAnswer(call -> {
+            Supplier<Purchase> create = call.getArgument(2);
             Purchase order = create.get();
             assertThat(order.items()).hasSize(1);
             assertThat(order.items().getFirst().quantity()).isEqualTo(2);
             return order;
         });
 
-        var result = service.place("new", List.of(ONE, ONE));
+        var result = service.place("buyer-a", "new", List.of(ONE, ONE));
         assertThat(result.amount()).isEqualTo(6000);
         verifyNoInteractions(deliveries);
     }
@@ -53,11 +53,11 @@ class OrderServiceTest {
     void replayUsesSavedPriceAndRejectsChangedItems() {
         var oldTea = new Product("TEA", 2500);
         Purchase existing = Purchase.place("replay", oldTea, new SaleQuantity(1), NOW);
-        when(orders.insertOrLoad(eq("replay"), any())).thenReturn(existing);
+        when(orders.insertOrLoad(eq("buyer-a"), eq("replay"), any())).thenReturn(existing);
 
-        assertThat(service.place("replay", List.of(ONE))).isEqualTo(
+        assertThat(service.place("buyer-a", "replay", List.of(ONE))).isEqualTo(
                 new OrderCommands.Placement(existing.id(), 2500));
-        assertThatThrownBy(() -> service.place("replay", List.of(ONE, ONE)))
+        assertThatThrownBy(() -> service.place("buyer-a", "replay", List.of(ONE, ONE)))
                 .isInstanceOfSatisfying(OrderFailure.class,
                         e -> assertThat(e.reason()).isEqualTo(OrderFailure.Reason.REQUEST_KEY_CONFLICT));
     }

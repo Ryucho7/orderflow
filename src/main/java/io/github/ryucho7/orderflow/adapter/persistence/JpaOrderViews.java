@@ -32,9 +32,11 @@ class JpaOrderViews implements OrderReadStore {
 
     /** 한 번의 조인으로 주문과 품목을 조회하고 전송 기록은 승인된 주문만 읽는다. */
     @Override
-    public Optional<BasketDetail> findDetail(UUID id) {
+    public Optional<BasketDetail> findDetail(String ownerId, UUID id) {
         QOrderRow p = QOrderRow.orderRow;
-        OrderRow row = query.selectFrom(p).join(p.items).fetchJoin().where(p.id.eq(id)).fetchOne();
+        // 타인의 주문은 DB 조회 단계부터 제외한다. 잘못된 주문 ID와 같은 결과를 돌려준다.
+        OrderRow row = query.selectFrom(p).join(p.items).fetchJoin()
+                .where(p.id.eq(id), p.ownerId.eq(ownerId)).fetchOne();
         if (row == null) return Optional.empty();
         var items = row.items.stream()
                 .map(i -> new ItemDetail(i.sku, i.quantity, i.unitPrice, i.amount)).toList();

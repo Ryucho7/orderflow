@@ -57,14 +57,14 @@ return new OrderItem(product.sku(), quantity.value(),
 
 ```java
 var requested = quantities(items);
-Purchase order = orders.insertOrLoad(key, () -> createOrder(key, requested));
+Purchase order = orders.insertOrLoad(ownerId, key, () -> createOrder(key, requested));
 ```
 
 `createOrder`는 저장소가 실제로 신규 주문 후보를 필요로 할 때만 호출한다. 가격이 오른 후 Redis의 키가 사라진 상황을 따라가 보자.
 
 1. 현재 가격표로 만든 후보는 8,000원이다.
-2. [Purchases.insertOrLoad](../src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java#L30)가 같은 키로 저장을 시도한다. DB에 이미 주문 A가 있어 `ON CONFLICT (request_key) DO NOTHING`이 신규 입력을 건너뛴다.
-3. 요청 키로 다시 읽은 행은 주문 A이며 금액은 6,000원이다.
+2. [Purchases.insertOrLoad](../src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java#L30)가 같은 키로 저장을 시도한다. DB에 이미 주문 A가 있어 `ON CONFLICT (owner_id, request_key) DO NOTHING`이 신규 입력을 건너뛴다.
+3. 같은 주문자와 요청 키로 다시 읽은 행은 주문 A이며 금액은 6,000원이다.
 4. `order.matches(requested)`는 상품 코드와 수량을 확인한다. 같으면 기존 주문 A를 반환하고 수량을 한 잔으로 바꿔 보냈다면 409로 거절한다.
 
 도메인 객체가 주문 내용을 대조하고 DB가 동시 요청 사이의 유일성을 보장한다. Redis는 조회 순서를 결정한다.

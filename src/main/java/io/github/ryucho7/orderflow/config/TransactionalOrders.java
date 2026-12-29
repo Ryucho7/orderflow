@@ -25,8 +25,8 @@ class TransactionalOrders implements OrderCommands {
 
     /** 마스터와 품목을 같은 트랜잭션에서 저장한다. */
     @Override
-    public Placement place(String key, List<RequestedItem> items) {
-        return service.place(key, items);
+    public Placement place(String ownerId, String key, List<RequestedItem> items) {
+        return service.place(ownerId, key, items);
     }
 
     /** 잠금 조회부터 최초 승인 반영과 전송 등록까지 한 번에 커밋한다. */

@@ -16,6 +16,9 @@ class OrderRow {
     // 승인 시에는 paid_at만 변경한다. 최초 주문 데이터가 UPDATE 대상에 포함되지 않게 한다.
     @Column(updatable = false)
     String requestKey;
+    // 주문 소유자는 생성 당시의 인증 계정으로 고정한다.
+    @Column(updatable = false, nullable = false, length = 64)
+    String ownerId;
     @Column(updatable = false)
     long amount;
     @Column(updatable = false)

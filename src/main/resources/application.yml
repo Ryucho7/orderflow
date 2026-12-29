@@ -17,13 +17,23 @@ spring:
     repositories.enabled: false
   # 잘못된 필드나 소수 수량으로 주문을 생성하는 실수를 방지한다.
   jackson:
+    # 같은 필드에 서로 다른 수량이나 금액을 두 번 적은 모호한 JSON은 거절한다.
+    parser.strict-duplicate-detection: true
     deserialization.fail-on-unknown-properties: true
     deserialization.accept-float-as-int: false
 
 server:
   address: ${BIND_ADDRESS:127.0.0.1}
   error.include-message: never
+  error.include-stacktrace: never
+  error.include-binding-errors: never
+  error.include-exception: false
 orderflow:
   demo-key: ${DEMO_KEY}
+  # 선택 항목은 설정된 계정만 활성화한다. 실제 키는 소스나 응답에 포함하지 않는다.
+  buyer-a-key: ${BUYER_A_KEY:}
+  buyer-b-key: ${BUYER_B_KEY:}
+  cashier-key: ${CASHIER_KEY:}
+  report-key: ${REPORT_KEY:}
   # 통합 테스트는 스케줄러만 비활성화하고 워커를 직접 실행한다.
   worker-enabled: true

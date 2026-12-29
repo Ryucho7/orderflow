@@ -1,39 +1,64 @@
 package io.github.ryucho7.orderflow.adapter.web;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerMapping;
 
-/**
- * 실습용 공유 키가 있는 요청만 API에 전달한다. 키 원문은 응답이나 로그에 남기지 않는다.
- * 단일 매장 로컬 데모 전용이며 사용자별 인증이나 매장별 권한 분리는 제공하지 않는다.
- */
-@Component
-class DemoAccessFilter extends OncePerRequestFilter {
-    private final byte[] expected;
+/** 기존 X-Demo-Key를 Spring Security의 요청별 인증 정보로 바꾸고 접근 결과만 기록한다. */
+public final class DemoAccessFilter extends OncePerRequestFilter {
+    private static final Logger audit = LoggerFactory.getLogger("orderflow.audit");
+    private final AuthenticationManager accounts;
 
-    DemoAccessFilter(@Value("${orderflow.demo-key}") String key) {
-        // 설정이 비어 있을 때 인증 없이 실행되는 상황을 막기 위해 시작 단계에서 실패시킨다.
-        if (key.isBlank()) throw new IllegalArgumentException("DEMO_KEY must be set");
-        expected = key.getBytes(StandardCharsets.UTF_8);
+    public DemoAccessFilter(AuthenticationManager accounts) {
+        this.accounts = accounts;
     }
 
+    /** 인증되지 않은 요청은 MVC에 전달하지 않는다. SecurityContext 정리는 외부 Security 필터가 맡는다. */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws IOException, ServletException {
-        String key = request.getHeader("X-Demo-Key");
-        if (key == null || !MessageDigest.isEqual(expected, key.getBytes(StandardCharsets.UTF_8))) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        var headers = request.getHeaders("X-Demo-Key");
+        String key = headers.hasMoreElements() ? headers.nextElement() : null;
+        if (key == null || key.isBlank() || headers.hasMoreElements()) {
+            reject(response);
             return;
         }
-        chain.doFilter(request, response);
+        Authentication user;
+        try {
+            user = accounts.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("api-key", key));
+        } catch (AuthenticationException invalid) {
+            reject(response);
+            return;
+        }
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(user);
+        SecurityContextHolder.setContext(context);
+        try {
+            chain.doFilter(request, response);
+        } catch (IOException | ServletException | RuntimeException failure) {
+            audit.warn("actor={} outcome=exception", user.getName());
+            throw failure;
+        }
+        // URL 원문·쿼리·본문·헤더 대신 서버의 매핑 패턴과 계정 별칭만 남긴다.
+        Object route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        audit.info("actor={} route={} status={}", user.getName(), route == null ? "-" : route, response.getStatus());
+    }
+
+    /** 누락·중복·불일치는 같은 응답으로 처리한다. */
+    private void reject(HttpServletResponse response) {
+        audit.warn("actor=anonymous status=401");
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     }
 }

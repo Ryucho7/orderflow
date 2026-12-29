@@ -23,9 +23,12 @@ import io.github.ryucho7.orderflow.product.domain.Product;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -59,6 +62,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 클래스 전용 컨테이너가 종료되기 전에 Spring이 보관한 Redis 연결과 DB 풀을 먼저 닫는다.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class OrderFlowTest {
+    // 테스트 프로세스에서만 쓰는 임의 키다. HTTP 인증 필터를 실제로 통과시킨다.
+    private static final String BUYER_A = UUID.randomUUID().toString();
+    private static final String BUYER_B = UUID.randomUUID().toString();
+    private static final String CASHIER = UUID.randomUUID().toString();
+    private static final String REPORT = UUID.randomUUID().toString();
+
     @Container
     static final PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17-alpine");
     @Container
@@ -66,6 +75,10 @@ class OrderFlowTest {
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry props) {
+        props.add("orderflow.buyer-a-key", () -> BUYER_A);
+        props.add("orderflow.buyer-b-key", () -> BUYER_B);
+        props.add("orderflow.cashier-key", () -> CASHIER);
+        props.add("orderflow.report-key", () -> REPORT);
         props.add("spring.datasource.url", db::getJdbcUrl);
         props.add("spring.datasource.username", db::getUsername);
         props.add("spring.datasource.password", db::getPassword);
@@ -117,6 +130,109 @@ class OrderFlowTest {
                 order by o.paid_at nulls last
                 """).query(Long.class).list()).containsExactly(2500L, 3100L);
         assertThat(sql.sql("select count(paid_at) from legacy_orders.orders").query(Integer.class).single()).isOne();
+        migrations.target("4").load().migrate();
+        assertThat(sql.sql("select owner_id from legacy_orders.orders").query(String.class).list())
+                .containsExactly("demo", "demo");
+        assertThat(sql.sql("select sum(amount) from legacy_orders.orders").query(Long.class).single()).isEqualTo(8100);
+    }
+
+    /** 키 누락·오류·중복은 401이다. 직전 인증을 세션으로 재사용하거나 로그인 화면으로 보내지 않는다. */
+    @Test
+    void authenticationIsPerRequest() throws Exception {
+        String path = "/api/v1/sales?date=2026-12-29";
+        var ok = http.perform(get(path).header("X-Demo-Key", REPORT))
+                .andExpect(status().isOk()).andExpect(header().doesNotExist("Set-Cookie"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff")).andReturn();
+        assertThat(ok.getRequest().getSession(false)).isNull();
+        http.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(content().string(""))
+                .andExpect(header().doesNotExist("Location")).andExpect(header().doesNotExist("WWW-Authenticate"));
+        http.perform(get(path).header("X-Demo-Key", "unknown")).andExpect(status().isUnauthorized());
+        http.perform(get(path).header("X-Demo-Key", REPORT, BUYER_A)).andExpect(status().isUnauthorized());
+        http.perform(get("/api/v3/orders").header("X-Demo-Key", "test-only")).andExpect(status().isForbidden());
+        http.perform(get("/error").header("X-Demo-Key", "test-only")).andExpect(status().isForbidden());
+    }
+
+    /** 구매자가 V1과 V2에서 같은 한 잔을 주문한다. 응답에서 주문 번호만 얻는다. */
+    private String buyTea(String version, String account, String key) throws Exception {
+        String tea = "{\"sku\":\"TEA\",\"quantity\":1}";
+        String body = version.equals(V2) ? "{\"items\":[" + tea + "]}" : tea;
+        var result = http.perform(post(version).header("X-Demo-Key", account).header("Idempotency-Key", key)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value(3000)).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsByteArray()).get("orderId").asText();
+    }
+
+    /** 동일한 키라도 주문자가 다르면 다른 주문이다. 양쪽 버전 모두 타인 주문과 미존재 주문을 구별하지 않는다. */
+    @Test
+    void buyerScopeCoversDetailCacheAndReplay() throws Exception {
+        String a = buyTea(ORDERS, BUYER_A, "shared");
+        String b = buyTea(V2, BUYER_B, "shared");
+        assertThat(a).isNotEqualTo(b);
+        assertThat(redisClient.hasKey("orderflow:seen:buyer-a:shared")).isTrue();
+        assertThat(redisClient.hasKey("orderflow:seen:buyer-b:shared")).isTrue();
+        assertThat(buyTea(V2, BUYER_A, "shared")).isEqualTo(a);
+        redisClient.delete("orderflow:seen:buyer-b:shared");
+        assertThat(buyTea(ORDERS, BUYER_B, "shared")).isEqualTo(b);
+        for (String path : List.of(ORDERS, V2)) {
+            http.perform(get(path + "/" + a).header("X-Demo-Key", BUYER_A))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.ownerId").doesNotExist());
+            http.perform(get(path + "/" + a).header("X-Demo-Key", BUYER_B)
+                    .header("X-Owner-Id", "buyer-a").param("ownerId", "buyer-a")).andExpect(status().isNotFound());
+            http.perform(get(path + "/" + b).header("X-Demo-Key", "test-only")).andExpect(status().isNotFound());
+            http.perform(head(path + "/" + b).header("X-Demo-Key", BUYER_A)).andExpect(status().isNotFound());
+        }
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isEqualTo(2);
+    }
+
+    /** 403은 승인 기록이나 전송 대기 행을 만들지 않는다. 담당자의 실제 허용 경로도 함께 검증한다. */
+    @Test
+    void permissionsSeparateBuyersCashierAndReports() throws Exception {
+        String id = buyTea(V2, BUYER_A, "role-check");
+        String body = "{\"amount\":3000,\"scenario\":\"NORMAL\"}";
+        for (String path : List.of(ORDERS, V2)) {
+            String sales = path.replace("/orders", "/sales?date=2026-12-29");
+            for (String key : List.of(CASHIER, REPORT)) {
+                http.perform(post(path).header("X-Demo-Key", key)).andExpect(status().isForbidden());
+                http.perform(get(path + "/" + id).header("X-Demo-Key", key)).andExpect(status().isForbidden());
+            }
+            for (String key : List.of(BUYER_A, CASHIER)) {
+                http.perform(get(sales).header("X-Demo-Key", key)).andExpect(status().isForbidden());
+                http.perform(head(sales).header("X-Demo-Key", key)).andExpect(status().isForbidden());
+            }
+            for (String key : List.of(BUYER_A, REPORT)) {
+                http.perform(post(path + "/" + id + "/mock-approval").header("X-Demo-Key", key)
+                                .header("X-Role", "CASHIER").contentType("application/json").content(body))
+                        .andExpect(status().isForbidden()).andExpect(content().string(""));
+            }
+        }
+        assertThat(sql.sql("select count(paid_at) from orders").query(Integer.class).single()).isZero();
+        assertThat(sql.sql("select count(*) from delivery_outbox").query(Integer.class).single()).isZero();
+        for (String path : List.of(ORDERS, V2)) {
+            http.perform(post(path + "/" + id + "/mock-approval").header("X-Demo-Key", CASHIER)
+                            .contentType("application/json").content(body)).andExpect(status().isNoContent());
+            http.perform(get(path.replace("/orders", "/sales?date=2026-12-29")).header("X-Demo-Key", REPORT))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].amount").value(3000));
+        }
+        assertThat(sql.sql("select count(*) from delivery_outbox").query(Integer.class).single()).isOne();
+    }
+
+    /** 소유자 주입과 중복 필드는 DB 쓰기 전에 거절한다. 감사 로그에는 인증 키와 요청 원문을 남기지 않는다. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void auditDoesNotExposeCredentialsOrRejectedInput(CapturedOutput output) throws Exception {
+        http.perform(get(ORDERS + "/" + UUID.randomUUID()).header("X-Demo-Key", "unknown-secret-marker"))
+                .andExpect(status().isUnauthorized());
+        http.perform(get("/api/v1/sales?date=2026-12-29").header("X-Demo-Key", BUYER_A))
+                .andExpect(status().isForbidden());
+        for (String extra : List.of("\"ownerId\":\"private-marker\"", "\"quantity\":2")) {
+            http.perform(post(ORDERS).header("X-Demo-Key", BUYER_A).header("Idempotency-Key", "key-marker")
+                            .contentType("application/json").content("{\"sku\":\"TEA\",\"quantity\":1," + extra + "}"))
+                    .andExpect(status().isBadRequest()).andExpect(content().string(""));
+        }
+        assertThat(output.getAll()).contains("actor=anonymous status=401", "actor=buyer-a", "status=403",
+                        "route=/api/v1/orders status=400")
+                .doesNotContain(BUYER_A, "private-marker", "key-marker", "unknown-secret-marker");
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isZero();
     }
 
     /** 여러 상품을 보내고 주문 전체의 ID와 합계를 확인한다. */
@@ -302,14 +418,14 @@ class OrderFlowTest {
         String cacheKey = "orderflow:seen:deferred";
         var items = List.of(new OrderCommands.RequestedItem("TEA", new SaleQuantity(1)));
         transaction.executeWithoutResult(status -> {
-            commands.place("deferred", items);
+            commands.place("demo", "deferred", items);
             assertThat(redisClient.hasKey(cacheKey)).isFalse();
             status.setRollbackOnly();
         });
         assertThat(redisClient.hasKey(cacheKey)).isFalse();
         assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isZero();
         transaction.executeWithoutResult(status -> {
-            commands.place("deferred", items);
+            commands.place("demo", "deferred", items);
             assertThat(redisClient.hasKey(cacheKey)).isFalse();
         });
         assertThat(redisClient.hasKey(cacheKey)).isTrue();

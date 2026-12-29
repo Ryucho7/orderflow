@@ -25,9 +25,9 @@ public final class OrderQueries {
     /** paidOrders는 판매 수량과 구분되는 상품별 승인 주문 건수다. */
     public record Sales(String sku, long paidOrders, long amount) {}
 
-    /** 모든 주문을 품목 목록으로 읽는다. */
-    public BasketDetail basketDetail(UUID id) {
-        return store.findDetail(id).orElseThrow(() -> new OrderFailure(OrderFailure.Reason.ORDER_NOT_FOUND));
+    /** 다른 주문자의 주문과 존재하지 않는 주문을 동일하게 처리한다. */
+    public BasketDetail basketDetail(String ownerId, UUID id) {
+        return store.findDetail(ownerId, id).orElseThrow(() -> new OrderFailure(OrderFailure.Reason.ORDER_NOT_FOUND));
     }
 
     /** 한국시간 자정은 포함하고 다음 자정은 제외한다. 공백 필터는 전체 상품을 의미한다. */

@@ -31,9 +31,9 @@ public final class OrderService implements OrderCommands {
 
     /** 실제 저장된 주문을 기준으로 재요청 내용을 대조한다. */
     @Override
-    public Placement place(String key, List<RequestedItem> items) {
+    public Placement place(String ownerId, String key, List<RequestedItem> items) {
         var requested = quantities(items);
-        Purchase order = orders.insertOrLoad(key, () -> createOrder(key, requested));
+        Purchase order = orders.insertOrLoad(ownerId, key, () -> createOrder(key, requested));
         if (!order.matches(requested)) throw new OrderFailure(REQUEST_KEY_CONFLICT);
         return new Placement(order.id(), order.amount());
     }
