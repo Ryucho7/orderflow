@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import io.github.ryucho7.orderflow.order.domain.Purchase;
+import io.github.ryucho7.orderflow.order.domain.QPurchase;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,8 +41,8 @@ class OrderQueries {
         if (order == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var delivery = order.isPaid() ? outbox.status(id, clock.instant()) :
                 new Outbox.Delivery("NOT_READY", 0, false);
-        return new Detail(id, order.sku, order.quantity, order.amount,
-                order.isPaid() ? "PAID" : "UNPAID", order.paidAt, delivery);
+        return new Detail(id, order.sku(), order.quantity(), order.amount(),
+                order.isPaid() ? "PAID" : "UNPAID", order.paidAt(), delivery);
     }
 
     /** paidOrders는 판매 수량이 아닌 승인된 주문 건수이고 amount는 원 단위 매출 합계다. */

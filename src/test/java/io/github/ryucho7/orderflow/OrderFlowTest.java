@@ -4,12 +4,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.ryucho7.orderflow.product.ProductCatalog;
+import io.github.ryucho7.orderflow.product.domain.Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +33,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -64,6 +68,7 @@ class OrderFlowTest {
     @Autowired Outbox outbox;
     @MockitoBean Clock clock;
     @MockitoSpyBean StringRedisTemplate redisClient;
+    @MockitoSpyBean ProductCatalog catalog;
     // 한국시간 2026-12-29 23시 59분 59초다. 1초 후 날짜가 바뀐다.
     static final Instant START = Instant.parse("2026-12-29T14:59:59Z");
     static final String ORDERS = "/api/v1/orders";
@@ -185,6 +190,86 @@ class OrderFlowTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.payment").value("UNPAID"))
                 .andExpect(jsonPath("$.delivery.state").value("NOT_READY"));
         assertThat(worker.deliverNext()).isFalse();
+    }
+
+    /** 기존 가격표, 최대 수량과 JSON 응답 형태를 보존한다. 잘못된 주문은 DB에 남지 않는다. */
+    @Test
+    void placementContractKeepsPricesQuantityBoundsAndResponseFields() throws Exception {
+        UUID id = place("limit", "TEA", 100, 300000);
+        var response = http.perform(post(ORDERS).header("X-Demo-Key", "test-only")
+                        .header("Idempotency-Key", "limit").contentType("application/json")
+                        .content("""
+                                {"sku":"TEA","quantity":100}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(mapper.readTree(response.getContentAsByteArray())).isEqualTo(mapper.readTree("""
+                {"orderId":"%s","amount":300000}
+                """.formatted(id)));
+
+        for (String body : List.of("""
+                {"sku":"tea","quantity":1}
+                """, """
+                {"sku":"TEA","quantity":101}
+                """, """
+                {"sku":"TEA","quantity":1,"amount":10}
+                """)) {
+            http.perform(post(ORDERS).header("X-Demo-Key", "test-only")
+                            .header("Idempotency-Key", "invalid").contentType("application/json").content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isOne();
+    }
+
+    /** 단가 변경과 캐시 만료가 겹쳐도 DB가 보관한 최초 주문 금액과 ID로만 재응답한다. */
+    @Test
+    void repricingAfterCacheExpiryPreservesExistingOrderAndDailySales() throws Exception {
+        UUID original = place("tea-original", "TEA", 2, 6000);
+        doReturn(Optional.of(new Product("TEA", 4000))).when(catalog).findBySku("TEA");
+        redisClient.delete("orderflow:seen:tea-original");
+
+        assertThat(place("tea-original", "TEA", 2, 6000)).isEqualTo(original);
+        UUID next = place("tea-new", "TEA", 2, 8000);
+        assertThat(next).isNotEqualTo(original);
+        approve(original, Scenario.NORMAL, 6000);
+        approve(next, Scenario.NORMAL, 8000);
+        assertThat(sales("2026-12-29", "TEA")).isEqualTo(mapper.readTree("""
+                [{"sku":"TEA","paidOrders":2,"amount":14000}]
+                """));
+    }
+
+    /** 같은 키로 수량을 바꾸면 캐시가 없어도 기존 주문을 덮어쓸 수 없다. */
+    @Test
+    void changedQuantityConflictsAfterCacheExpiry() throws Exception {
+        UUID id = place("different-quantity");
+        redisClient.delete("orderflow:seen:different-quantity");
+        http.perform(post(ORDERS).header("X-Demo-Key", "test-only")
+                        .header("Idempotency-Key", "different-quantity").contentType("application/json")
+                        .content("""
+                                {"sku":"COFFEE","quantity":1}
+                                """))
+                .andExpect(status().isConflict());
+        assertThat(place("different-quantity")).isEqualTo(id);
+    }
+
+    /** 1초 뒤 날짜가 바뀌어도 재승인은 최초 시각을 보존한다. 다른 금액이나 장애 조건은 거절한다. */
+    @Test
+    void approvalReplayKeepsOriginalDateAndOneDelivery() throws Exception {
+        UUID id = place("replay");
+        approve(id, Scenario.NORMAL);
+        when(clock.instant()).thenReturn(START.plusSeconds(1));
+        approve(id, Scenario.NORMAL);
+        for (var changed : List.of(new OrderApi.Approval(7001, Scenario.NORMAL),
+                new OrderApi.Approval(7000, Scenario.OFFLINE_ONCE))) {
+            http.perform(post(ORDERS + "/" + id + "/mock-approval").header("X-Demo-Key", "test-only")
+                            .contentType("application/json").content(mapper.writeValueAsBytes(changed)))
+                    .andExpect(status().isConflict());
+        }
+        http.perform(get(ORDERS + "/" + id).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paidAt").value(START.toString()))
+                .andExpect(jsonPath("$.quantity").value(2)).andExpect(jsonPath("$.amount").value(7000))
+                .andExpect(jsonPath("$.payment").value("PAID"));
+        assertThat(outbox.scenario(id)).isEqualTo(Scenario.NORMAL);
+        assertThat(sql.sql("select count(*) from delivery_outbox").query(Integer.class).single()).isOne();
     }
 
     /** 한국시간 자정 전후를 분리하고, 미승인 주문은 빼고, 전송 전 승인 건은 집계한다. */

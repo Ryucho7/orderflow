@@ -16,6 +16,8 @@ Docker Compose와 PowerShell 7로 검증했다. 저장소 루트에서 실행한
 
 [주문 생성부터 상품별 매출까지 코드 따라가기](docs/주문생성부터_상품별매출까지.md)
 
+[상품과 주문으로 배우는 DDD](docs/상품과_주문으로_배우는_DDD.md)에서 가격이 바뀐 뒤 같은 주문을 재시도했을 때 최초 금액이 보존되는 과정을 확인할 수 있다.
+
 ```powershell
 ./scripts/demo.ps1 -Start
 ```

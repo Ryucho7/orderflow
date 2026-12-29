@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.ryucho7.orderflow.order.domain.Purchase;
+import io.github.ryucho7.orderflow.product.domain.SaleQuantity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -31,14 +33,15 @@ class OrderApi {
         this.queries = queries;
     }
 
-    record Cart(@NotBlank String sku, @Min(1) @Max(100) int quantity) {}
+    /** HTTP 입력과 도메인이 같은 수량 범위를 사용한다. 잘못된 요청은 컨트롤러 진입 전 400으로 반환한다. */
+    record Cart(@NotBlank String sku, @Min(SaleQuantity.MIN) @Max(SaleQuantity.MAX) int quantity) {}
     /** amount는 원 단위 대조 금액이고 scenario는 모의 POS의 응답 방식을 지정한다. */
     record Approval(@Positive long amount, @NotNull Scenario scenario) {}
 
     /** 주문을 저장하고 커밋이 끝난 뒤 캐시를 갱신한다. 같은 요청은 같은 응답을 돌려준다. */
     @PostMapping("/orders")
     OrderService.Placement place(
-            @RequestHeader("Idempotency-Key") @Pattern(regexp = "[a-zA-Z0-9_-]{1,80}") String key,
+            @RequestHeader("Idempotency-Key") @Pattern(regexp = Purchase.REQUEST_KEY_PATTERN) String key,
             @Valid @RequestBody Cart cart) {
         boolean seen = hints.seen(key);
         var result = service.place(key, cart.sku(), cart.quantity(), seen);
