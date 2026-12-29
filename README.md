@@ -1,0 +1,80 @@
+# OrderFlow
+
+**결제는 승인됐는데 POS가 응답하지 않았다. 주문을 다시 보내도 될까?**
+
+가상의 카페 한 곳에서 이 상황을 재현하는 Java 21 백엔드 프로젝트다. 매장이 주문을 받기 전에 연결이 끊긴 경우와 접수를 마친 후 응답만 유실된 경우를 같은 API로 실험한다. 모든 주문과 승인은 모의 데이터다.
+
+| 시점 | 결제 | 전달 확인 | POS 접수 건수 |
+| --- | --- | --- | ---: |
+| 모의 승인 직후 | PAID | PENDING | 0 |
+| POS 저장 직후 응답 유실 | PAID | PENDING | 1 |
+| 같은 주문 ID로 재전송 후 응답 수신 | PAID | ACKED | 1 |
+
+## 직접 실행하기
+
+Docker Compose와 PowerShell이 필요하다. 저장소 루트에서 실행한다.
+
+```powershell
+./scripts/demo.ps1 -Start
+```
+
+처음 실행하면 로컬용 임의 키를 `.env`에 생성하고, PostgreSQL · Redis · API · Nginx를 기동한다. Nginx는 `127.0.0.1:18081`에서만 요청을 받는다. 다른 포트가 필요하면 실행 전에 `$env:ORDERFLOW_PORT = '18082'`를 설정한다.
+
+기본 실험은 커피 두 잔을 주문하고 7,000원을 모의 승인한다. `attempts=1`에서 POS 접수 여부가 참인데도 응답이 없어서 상태는 `PENDING`이다. 약 5초 뒤 두 번째 시도에서 `ACKED`로 바뀐다. 실행할 때마다 새 주문이 생기므로 마지막에 표시하는 일 매출은 누적된다.
+
+```powershell
+./scripts/demo.ps1 -Scenario OFFLINE_ONCE
+./scripts/demo.ps1 -Scenario ALWAYS_OFFLINE
+./scripts/demo.ps1 -Scenario NORMAL
+docker compose down
+```
+
+`OFFLINE_ONCE`는 첫 시도에 접수 기록이 없다. `ALWAYS_OFFLINE`은 5회 시도 후 약 25초에 `REVIEW`로 남는다. 종료해도 데이터 볼륨은 유지된다. 기존 볼륨을 다시 사용하려면 처음 생성한 `.env`를 보관한다.
+
+## 처리 흐름
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Spring Boot
+    participant D as PostgreSQL
+    participant W as Worker
+    participant P as Simulated POS
+    C->>A: 주문 생성 (Idempotency-Key)
+    A->>D: 주문 키 유일성 확인 및 저장
+    C->>A: 모의 승인
+    A->>D: 결제 시각 변경 + 전송할 주문 기록 (한 트랜잭션)
+    W->>D: 전송할 주문을 5초간 선점
+    W->>P: 동일한 주문 ID로 접수 요청
+    P->>P: 접수 기록을 별도 트랜잭션으로 저장
+    P--xW: 첫 응답 유실
+    W->>P: 선점 만료 후 같은 ID 재전송
+    P-->>W: 기존 접수 확인
+    W->>D: 전송 확인 시각 기록
+```
+
+- **주문 중복 방지** — Redis가 최근 요청 키를 기억한다. 캐시 적중 시 먼저 주문을 조회하고, 키가 사라졌거나 Redis가 응답하지 않아도 PostgreSQL 유일 제약으로 중복 생성을 막는다. [주문 처리](src/main/java/io/github/ryucho7/orderflow/OrderService.java)
+- **결제 승인** — JPA로 대상 행을 잠근다. 결제 시각과 전송 대기 행을 함께 커밋해 승인만 기록되고 전달할 작업이 사라지는 경우를 막는다. [테이블 정의](src/main/resources/db/migration/V1__order_flow.sql)
+- **전달 복구** — 워커가 PostgreSQL의 `SKIP LOCKED`로 전송할 행을 선점한다. POS는 주문 ID에 유일 제약을 두고 재요청에도 기존 접수를 인정한다. 오래된 시도의 응답은 현재 상태를 덮어쓸 수 없다. [워커 선점 및 확인](src/main/java/io/github/ryucho7/orderflow/Outbox.java)
+- **매출 조회** — QueryDSL로 한국시간 승인일의 자정부터 다음 날 자정 직전까지 상품별 건수와 금액을 집계한다. 미승인 주문은 제외하고 전달 대기 중인 승인 주문은 포함한다. [조회 코드](src/main/java/io/github/ryucho7/orderflow/OrderQueries.java)
+
+## API
+
+공통 헤더는 `X-Demo-Key`이며 값은 로컬 `.env`의 `DEMO_KEY`다. JSON 요청에는 `Content-Type: application/json`을 사용한다.
+
+| 요청 | 입력 | 결과 |
+| --- | --- | --- |
+| `POST /api/v1/orders` | `Idempotency-Key` 헤더와 `{"sku":"COFFEE","quantity":2}` | 200 · 주문 ID, 원화 금액 |
+| `POST /api/v1/orders/{id}/mock-approval` | `{"amount":7000,"scenario":"LOSE_ACK_ONCE"}` | 204 · 모의 승인 반영 |
+| `GET /api/v1/orders/{id}` | 주문 ID | 200 · 결제 상태, 전달 상태, 시도 횟수, 모의 POS 접수 여부 |
+| `GET /api/v1/sales?date=2026-12-30` | 한국시간 승인일 | 200 · 상품별 승인 주문 수, 금액 합계 |
+
+주문 키는 영문, 숫자, 밑줄, 하이픈으로 1~80자다. 상품은 COFFEE 3,500원, TEA 3,000원이며 수량은 1~100개다. 같은 키와 동일한 주문은 같은 ID를 반환한다. 상품·수량 충돌, 승인 금액 불일치, 승인 후 시나리오 변경은 409다. 잘못된 요청은 400, 데모 키 오류는 401, 없는 주문은 404다.
+
+## 검증과 한계
+
+JDK 21, Maven 3.9, Docker 환경에서 `mvn -B -ntp clean verify`를 실행한다. [통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)는 Testcontainers로 독립된 PostgreSQL과 Redis를 띄운다. GitHub Actions에서도 같은 명령을 실행한다.
+
+실험 범위는 단일 매장, 단일 통화, 모의 승인과 모의 POS 접수다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 주문 ID를 저장한다. `posReceived`는 실험을 위한 관측값이다. 실제 기기 출력, 네트워크 단절, 외부 결제 승인, 취소와 정산은 검증 범위에 포함되지 않는다. 실서비스에서 재전송하려면 수신 측 중복 방지와 접수 대조 방법을 먼저 확정해야 한다.
+
+[직접 실험할 과제와 다음 개발 순서](docs/실습과제.md)
