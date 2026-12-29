@@ -5,14 +5,35 @@
     로컬 설정이 없으면 생성하고 Compose 서비스가 준비될 때까지 기다린다.
 .PARAMETER Scenario
     기본값은 POS가 접수한 직후 첫 응답이 유실되는 LOSE_ACK_ONCE다.
+.PARAMETER SalesOnly
+    새 주문을 만들지 않고 매출만 조회한다. 날짜를 생략하면 오늘 한국시간을 사용한다.
+.PARAMETER Sku
+    주문할 상품 또는 매출 조회 대상이다. 생략하면 주문은 커피, 조회는 전체 상품이다.
+.PARAMETER Quantity
+    주문할 수량이다. 기존 데모처럼 두 잔이 기본값이다.
+.PARAMETER Date
+    조회할 한국시간 승인일을 yyyy-MM-dd 형식으로 지정한다.
 .EXAMPLE
     ./scripts/demo.ps1 -Start -Scenario OFFLINE_ONCE
+.EXAMPLE
+    ./scripts/demo.ps1 -SalesOnly -Sku TEA
 #>
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Order')]
 param(
+    [Parameter(ParameterSetName = 'Order')]
     [ValidateSet('NORMAL', 'OFFLINE_ONCE', 'LOSE_ACK_ONCE', 'ALWAYS_OFFLINE')]
     [string] $Scenario = 'LOSE_ACK_ONCE',
-    [switch] $Start
+    [switch] $Start,
+    [ValidateSet('COFFEE', 'TEA')]
+    [string] $Sku,
+    [Parameter(ParameterSetName = 'Order')]
+    [ValidateRange(1, 100)]
+    [int] $Quantity = 2,
+    [Parameter(ParameterSetName = 'Report', Mandatory)]
+    [switch] $SalesOnly,
+    [Parameter(ParameterSetName = 'Report')]
+    [ValidatePattern('^\d{4}-\d{2}-\d{2}$')]
+    [string] $Date
 )
 
 [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -37,9 +58,22 @@ try {
     $key = if ($env:DEMO_KEY) { $env:DEMO_KEY } else { $settings.DEMO_KEY }
     $api = "http://127.0.0.1:$port/api/v1"
     $headers = @{ 'X-Demo-Key' = $key }
+    # 조회 전용 모드는 주문 키 생성과 승인 요청 전에 종료한다. 빈 결과도 JSON 배열로 표시한다.
+    if ($PSCmdlet.ParameterSetName -eq 'Report') {
+        if (-not $Date) {
+            $Date = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(9)).ToString('yyyy-MM-dd')
+        }
+        $url = "$api/sales?date=$Date"
+        if ($Sku) { $url += "&sku=$($Sku.ToUpperInvariant())" }
+        Write-Host "GET $url"
+        (Invoke-WebRequest -UseBasicParsing -Uri $url -Headers $headers).Content
+        return
+    }
+
     # 스크립트를 다시 실행하면 새 주문이 생긴다. 승인 응답이 불확실하면 출력된 주문 ID부터 조회한다.
     $request = @{ 'X-Demo-Key' = $key; 'Idempotency-Key' = [guid]::NewGuid().ToString('N') }
-    $cart = @{ sku = 'COFFEE'; quantity = 2 } | ConvertTo-Json
+    if (-not $Sku) { $Sku = 'COFFEE' }
+    $cart = @{ sku = $Sku.ToUpperInvariant(); quantity = $Quantity } | ConvertTo-Json
     $order = Invoke-RestMethod -Method Post -Uri "$api/orders" -Headers $request -Body $cart -ContentType 'application/json'
     $uri = "$api/orders/$($order.orderId)"
     Write-Host "Order $($order.orderId) | KRW $($order.amount) | $Scenario"

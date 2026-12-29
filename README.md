@@ -12,7 +12,9 @@
 
 ## 직접 실행하기
 
-Docker Compose와 PowerShell이 필요하다. 저장소 루트에서 실행한다.
+Docker Compose와 PowerShell 7로 검증했다. 저장소 루트에서 실행한다.
+
+[주문 생성부터 상품별 매출까지 코드 따라가기](docs/주문생성부터_상품별매출까지.md)
 
 ```powershell
 ./scripts/demo.ps1 -Start
@@ -30,6 +32,17 @@ docker compose down
 ```
 
 `OFFLINE_ONCE`는 첫 시도에 접수 기록이 없다. `ALWAYS_OFFLINE`은 5회 시도 후 약 25초에 `REVIEW`로 남는다. 종료해도 데이터 볼륨은 유지된다. 기존 볼륨을 다시 사용하려면 처음 생성한 `.env`를 보관한다.
+
+## 상품별 매출 조회
+
+아래 명령은 한국시간 오늘의 전체 상품과 차 매출을 차례로 조회한다. `-SalesOnly`를 붙이면 모의 주문을 추가하지 않는다. 과거 매출은 `-Date 2026-12-30`처럼 승인일을 지정한다.
+
+```powershell
+./scripts/demo.ps1 -Start -SalesOnly
+./scripts/demo.ps1 -SalesOnly -Sku TEA
+```
+
+차 두 잔을 새로 주문하고 모의 승인하려면 `./scripts/demo.ps1 -Sku TEA -Quantity 2 -Scenario NORMAL`을 실행한다. 차 매출은 1건, 6,000원 증가한다.
 
 ## 처리 흐름
 
@@ -68,6 +81,9 @@ sequenceDiagram
 | `POST /api/v1/orders/{id}/mock-approval` | `{"amount":7000,"scenario":"LOSE_ACK_ONCE"}` | 204 · 모의 승인 반영 |
 | `GET /api/v1/orders/{id}` | 주문 ID | 200 · 결제 상태, 전달 상태, 시도 횟수, 모의 POS 접수 여부 |
 | `GET /api/v1/sales?date=2026-12-30` | 한국시간 승인일 | 200 · 상품별 승인 주문 수, 금액 합계 |
+| `GET /api/v1/sales?date=2026-12-30&sku=TEA` | 한국시간 승인일과 상품 코드 | 200 · 선택한 상품의 매출 배열 |
+
+매출 API의 `date`는 필수다. `sku`를 생략하거나 빈 값 또는 공백으로 보내면 전체 상품을 조회한다. 값이 있으면 상품 코드와 대소문자까지 일치하는 주문을 집계한다. 매출이 없으면 `[]`를 반환한다. `paidOrders`는 승인 주문 건수이며 `amount`는 원 단위 금액 합계다.
 
 주문 키는 영문, 숫자, 밑줄, 하이픈으로 1~80자다. 상품은 COFFEE 3,500원, TEA 3,000원이며 수량은 1~100개다. 같은 키와 동일한 주문은 같은 ID를 반환한다. 상품·수량 충돌, 승인 금액 불일치, 승인 후 시나리오 변경은 409다. 잘못된 요청은 400, 데모 키 오류는 401, 없는 주문은 404다.
 

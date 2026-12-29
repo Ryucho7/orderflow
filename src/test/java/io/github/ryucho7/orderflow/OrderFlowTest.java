@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,24 +75,31 @@ class OrderFlowTest {
         when(clock.instant()).thenReturn(START);
     }
 
-    /** 모든 시나리오에서 같은 상품과 수량으로 서버의 가격 계산까지 검증한다. */
+    /** 기본 장애 실험은 커피 두 잔을 주문한다. */
     UUID place(String key) throws Exception {
+        return place(key, "COFFEE", 2, 7000);
+    }
+
+    /** 상품과 수량만 전송한다. 예상 금액은 서버가 계산한 응답과 대조할 때만 쓴다. */
+    UUID place(String key, String sku, int quantity, long expectedAmount) throws Exception {
         var response = http.perform(post(ORDERS).header("X-Demo-Key", "test-only")
                         .header("Idempotency-Key", key).contentType("application/json")
-                        .content("""
-                                {"sku":"COFFEE","quantity":2}
-                                """))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value(7000))
+                        .content(mapper.writeValueAsBytes(new OrderApi.Cart(sku, quantity))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amount").value(expectedAmount))
                 .andReturn().getResponse();
         return UUID.fromString(mapper.readTree(response.getContentAsString()).get("orderId").asText());
     }
 
     /** 모의 승인 성공 응답을 확인한다. POS 접수는 각 테스트가 별도로 검증한다. */
     void approve(UUID id, Scenario mode) throws Exception {
+        approve(id, mode, 7000);
+    }
+
+    /** 상품별 주문 금액을 그대로 대조해 승인한다. */
+    void approve(UUID id, Scenario mode, long amount) throws Exception {
         http.perform(post(ORDERS + "/" + id + "/mock-approval").header("X-Demo-Key", "test-only")
-                        .contentType("application/json").content("""
-                                {"amount":7000,"scenario":"%s"}
-                                """.formatted(mode)))
+                        .contentType("application/json")
+                        .content(mapper.writeValueAsBytes(new OrderApi.Approval(amount, mode))))
                 .andExpect(status().isNoContent());
     }
 
@@ -194,6 +202,52 @@ class OrderFlowTest {
                     .andExpect(jsonPath("$[0].paidOrders").value(1))
                     .andExpect(jsonPath("$[0].amount").value(7000));
         }
+    }
+
+    /** 날짜만 보내던 기존 호출과 상품 선택을 해제한 호출 모두 전체 상품을 같은 형식으로 받는다. */
+    @Test
+    void dailySalesPreserveAllProductsWhenFilterIsOmittedOrBlank() throws Exception {
+        approve(place("all-coffee"), Scenario.NORMAL);
+        approve(place("all-tea", "TEA", 1, 3000), Scenario.NORMAL, 3000);
+        var expected = mapper.readTree("""
+                [{"sku":"COFFEE","paidOrders":1,"amount":7000},
+                 {"sku":"TEA","paidOrders":1,"amount":3000}]
+                """);
+        assertThat(sales("2026-12-29", null)).isEqualTo(expected);
+        assertThat(sales("2026-12-29", "")).isEqualTo(expected);
+    }
+
+    /** 차 세 잔을 두 번에 나눠 주문했다. 건수는 두 건이고 커피와 미승인 차 주문은 제외된다. */
+    @Test
+    void salesFilterCountsPaidOrdersForOnlyTheSelectedSku() throws Exception {
+        approve(place("filter-coffee"), Scenario.NORMAL);
+        approve(place("tea-one", "TEA", 1, 3000), Scenario.NORMAL, 3000);
+        approve(place("tea-two", "TEA", 2, 6000), Scenario.OFFLINE_ONCE, 6000);
+        place("tea-unpaid", "TEA", 1, 3000);
+        assertThat(sales("2026-12-29", "TEA")).isEqualTo(mapper.readTree("""
+                [{"sku":"TEA","paidOrders":2,"amount":9000}]
+                """));
+    }
+
+    /** 차 주문은 전날 생성했지만 자정에 승인했다. 전날 다른 상품이 팔렸어도 차 매출은 빈 배열이다. */
+    @Test
+    void filteredSalesUseSeoulApprovalDateAndReturnAnEmptyArrayWithoutSales() throws Exception {
+        approve(place("boundary-coffee"), Scenario.NORMAL);
+        UUID id = place("boundary-tea", "TEA", 1, 3000);
+        when(clock.instant()).thenReturn(START.plusSeconds(1));
+        approve(id, Scenario.NORMAL, 3000);
+        assertThat(sales("2026-12-29", "TEA")).isEqualTo(mapper.createArrayNode());
+        assertThat(sales("2026-12-30", "TEA")).isEqualTo(mapper.readTree("""
+                [{"sku":"TEA","paidOrders":1,"amount":3000}]
+                """));
+    }
+
+    /** null은 파라미터를 생략한 요청이고 빈 문자열은 sku=를 보낸 요청이다. */
+    private JsonNode sales(String date, String sku) throws Exception {
+        var request = get("/api/v1/sales").header("X-Demo-Key", "test-only").param("date", date);
+        if (sku != null) request.param("sku", sku);
+        var response = http.perform(request).andExpect(status().isOk()).andReturn().getResponse();
+        return mapper.readTree(response.getContentAsByteArray());
     }
 
     /** 먼저 선점한 워커의 늦은 응답으로 새 시도가 완료 처리되는 일을 막는다. */

@@ -59,9 +59,10 @@ class OrderApi {
         return queries.detail(id);
     }
 
-    /** 한국시간 승인일을 기준으로 상품별 건수와 금액을 조회한다. */
+    /** 한국시간 승인일은 필수다. 상품 코드를 생략하면 기존처럼 모든 상품의 매출을 반환한다. */
     @GetMapping("/sales")
-    List<OrderQueries.Sales> sales(@RequestParam LocalDate date) {
-        return queries.dailySales(date);
+    List<OrderQueries.Sales> sales(@RequestParam LocalDate date,
+                                   @RequestParam(required = false) String sku) {
+        return queries.dailySales(date, sku);
     }
 }

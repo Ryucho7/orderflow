@@ -43,19 +43,22 @@ class OrderQueries {
                 order.isPaid() ? "PAID" : "UNPAID", order.paidAt, delivery);
     }
 
+    /** paidOrders는 판매 수량이 아닌 승인된 주문 건수이고 amount는 원 단위 매출 합계다. */
     record Sales(String sku, long paidOrders, long amount) {}
 
     /**
      * 승인일별 상품 매출을 계산한다. 승인 전 주문은 제외하고 POS 응답을 기다리는 승인 건은 포함한다.
      * 시작 시각을 포함하고 다음 날 시작 시각을 제외해 자정의 거래가 양일에 중복 집계되지 않게 한다.
      */
-    List<Sales> dailySales(LocalDate date) {
+    List<Sales> dailySales(LocalDate date, String sku) {
         // 컬럼에 날짜 함수를 씌우지 않고 경계값 두 개를 변환해 paid_at 인덱스를 사용할 수 있게 한다.
         Instant from = date.atStartOfDay(SEOUL).toInstant();
         Instant until = date.plusDays(1).atStartOfDay(SEOUL).toInstant();
         QPurchase p = QPurchase.purchase;
+        // QueryDSL의 where는 null 조건을 생략한다. 상품 선택을 해제하면 날짜 조건만 남는다.
+        var selectedSku = sku == null || sku.isBlank() ? null : p.sku.eq(sku);
         return query.select(p.sku, p.id.count(), p.amount.sum()).from(p)
-                .where(p.paidAt.goe(from), p.paidAt.lt(until))
+                .where(p.paidAt.goe(from), p.paidAt.lt(until), selectedSku)
                 .groupBy(p.sku).orderBy(p.sku.asc()).fetch().stream()
                 .map(row -> new Sales(row.get(p.sku), row.get(p.id.count()), row.get(p.amount.sum())))
                 .toList();
