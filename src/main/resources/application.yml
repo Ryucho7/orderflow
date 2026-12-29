@@ -30,6 +30,8 @@ server:
   error.include-exception: false
 orderflow:
   demo-key: ${DEMO_KEY}
+  # 32바이트 이상 난수를 Base64로 인코딩한 서명 키다.
+  jwt-secret: ${JWT_SECRET:}
   # 선택 항목은 설정된 계정만 활성화한다. 실제 키는 소스나 응답에 포함하지 않는다.
   buyer-a-key: ${BUYER_A_KEY:}
   buyer-b-key: ${BUYER_B_KEY:}

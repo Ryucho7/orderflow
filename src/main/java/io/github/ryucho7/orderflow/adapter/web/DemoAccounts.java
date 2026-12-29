@@ -26,7 +26,7 @@ final class DemoAccounts implements AuthenticationManager {
                  @Value("${orderflow.report-key}") String report) {
         // 기존 데모와 상태 점검은 하나의 키로 네 기능을 모두 사용한다. 이전 키의 길이 제한도 바꾸지 않는다.
         if (demo.isBlank()) throw new IllegalArgumentException("DEMO_KEY must be set");
-        register(demo, "demo", "ROLE_BUYER", "ROLE_CASHIER", "ROLE_REPORT");
+        register(demo, "demo", "ROLE_BUYER", "ROLE_CASHIER", "ROLE_REPORT", "PROVISION");
         register(buyerA, "buyer-a", "ROLE_BUYER");
         register(buyerB, "buyer-b", "ROLE_BUYER");
         register(cashier, "cashier", "ROLE_CASHIER");
@@ -55,7 +55,7 @@ final class DemoAccounts implements AuthenticationManager {
             if (MessageDigest.isEqual(account.key(), supplied)) match = account;
         }
         if (match == null) throw new BadCredentialsException("Invalid API key");
-        return UsernamePasswordAuthenticationToken.authenticated(match.id(), null,
+        return UsernamePasswordAuthenticationToken.authenticated(new Caller("demo", match.id(), null), null,
                 AuthorityUtils.createAuthorityList(match.roles()));
     }
 }

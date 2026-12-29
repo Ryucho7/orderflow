@@ -75,6 +75,7 @@ class OrderFlowTest {
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry props) {
+        props.add("orderflow.jwt-secret", () -> java.util.Base64.getEncoder().encodeToString(BUYER_B.getBytes()));
         props.add("orderflow.buyer-a-key", () -> BUYER_A);
         props.add("orderflow.buyer-b-key", () -> BUYER_B);
         props.add("orderflow.cashier-key", () -> CASHIER);
@@ -134,6 +135,47 @@ class OrderFlowTest {
         assertThat(sql.sql("select owner_id from legacy_orders.orders").query(String.class).list())
                 .containsExactly("demo", "demo");
         assertThat(sql.sql("select sum(amount) from legacy_orders.orders").query(Long.class).single()).isEqualTo(8100);
+    }
+
+    private static final String AUTH = "/api/v1/auth/";
+    private static final String SECRET = UUID.randomUUID().toString();
+
+    /** 운영자 등록 후 실제 BCrypt 로그인으로 접근 토큰을 받는다. */
+    private JsonNode signIn(String shop, String username, String role) throws Exception {
+        String account = mapper.writeValueAsString(java.util.Map.of("tenant", shop, "username", username, "password", SECRET));
+        http.perform(post(AUTH + "register").header("X-Demo-Key", "test-only").contentType("application/json")
+                        .content("{\"account\":" + account + ",\"role\":\"" + role + "\"}"))
+                .andExpect(status().isCreated());
+        var result = http.perform(post(AUTH + "login").contentType("application/json").content(account))
+                .andExpect(status().isOk()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    /** 만료된 접근 키와 폐기한 세션은 사용할 수 없다. 갱신 키를 다시 보내면 새 로그인도 필요하다. */
+    @Test
+    void jwtExpiryRotationReplayAndLogout() throws Exception {
+        var tokens = signIn("demo", "tester", "REPORT");
+        String access = "Bearer " + tokens.get("accessToken").asText();
+        String path = "/api/v2/sales?date=2026-12-29";
+        http.perform(get(path).header("Authorization", access)).andExpect(status().isOk());
+        http.perform(get(path).header("Authorization", access + "x")).andExpect(status().isUnauthorized());
+        http.perform(get(path).header("Authorization", access).header("X-Demo-Key", "test-only"))
+                .andExpect(status().isUnauthorized());
+        http.perform(post(AUTH + "register").header("Authorization", access)).andExpect(status().isForbidden());
+        when(clock.instant()).thenReturn(START.plusSeconds(601));
+        http.perform(get(path).header("Authorization", access)).andExpect(status().isUnauthorized());
+        String refresh = "{\"refreshToken\":\"" + tokens.get("refreshToken").asText() + "\"}";
+        var result = http.perform(post(AUTH + "refresh").contentType("application/json").content(refresh))
+                .andExpect(status().isOk()).andReturn();
+        String next = "Bearer " + mapper.readTree(result.getResponse().getContentAsByteArray()).get("accessToken").asText();
+        http.perform(get(path).header("Authorization", next)).andExpect(status().isOk());
+        http.perform(post(AUTH + "refresh").contentType("application/json").content(refresh))
+                .andExpect(status().isUnauthorized());
+        http.perform(get(path).header("Authorization", next)).andExpect(status().isUnauthorized());
+        var other = signIn("demo", "another", "REPORT");
+        String session = "Bearer " + other.get("accessToken").asText();
+        http.perform(post(AUTH + "logout").header("Authorization", session)).andExpect(status().isNoContent());
+        http.perform(get(path).header("Authorization", session)).andExpect(status().isUnauthorized());
     }
 
     /** 키 누락·오류·중복은 401이다. 직전 인증을 세션으로 재사용하거나 로그인 화면으로 보내지 않는다. */

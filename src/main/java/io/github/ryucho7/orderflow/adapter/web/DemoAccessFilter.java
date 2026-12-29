@@ -16,12 +16,15 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
 
-/** 기존 X-Demo-Key를 Spring Security의 요청별 인증 정보로 바꾸고 접근 결과만 기록한다. */
+/** 공유 키 또는 JWT를 Spring Security의 요청별 인증 정보로 바꾸고 접근 결과만 기록한다. */
 public final class DemoAccessFilter extends OncePerRequestFilter {
     private static final Logger audit = LoggerFactory.getLogger("orderflow.audit");
     private final AuthenticationManager accounts;
 
-    public DemoAccessFilter(AuthenticationManager accounts) {
+    private final AuthSessions sessions;
+
+    public DemoAccessFilter(AuthenticationManager accounts, AuthSessions sessions) {
+        this.sessions = sessions;
         this.accounts = accounts;
     }
 
@@ -31,13 +34,25 @@ public final class DemoAccessFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws IOException, ServletException {
         var headers = request.getHeaders("X-Demo-Key");
         String key = headers.hasMoreElements() ? headers.nextElement() : null;
-        if (key == null || key.isBlank() || headers.hasMoreElements()) {
+        var credentials = request.getHeaders("Authorization");
+        String bearer = credentials.hasMoreElements() ? credentials.nextElement() : null;
+        // 로그인과 갱신은 본문으로 인증한다. 다른 익명 요청은 기존 401 계약을 따른다.
+        if (key == null && bearer == null && request.getMethod().equals("POST")
+                && (request.getRequestURI().equals("/api/v1/auth/login")
+                || request.getRequestURI().equals("/api/v1/auth/refresh"))) {
+            chain.doFilter(request, response);
+            return;
+        }
+        if (headers.hasMoreElements() || credentials.hasMoreElements()
+                || (key == null) == (bearer == null)
+                || (bearer != null && !bearer.regionMatches(true, 0, "Bearer ", 0, 7))) {
             reject(response);
             return;
         }
         Authentication user;
         try {
-            user = accounts.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("api-key", key));
+            user = bearer != null ? sessions.verify(bearer.substring(7))
+                    : accounts.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("api-key", key));
         } catch (AuthenticationException invalid) {
             reject(response);
             return;

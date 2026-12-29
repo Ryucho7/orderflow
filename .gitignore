@@ -10,3 +10,6 @@ target/
 .env.*
 *.log
 .DS_Store
+# 학습 화면 검수용 로컬 파일
+.taste-skill/
+**/target/

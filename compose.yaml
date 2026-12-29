@@ -27,6 +27,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       REDIS_HOST: redis
       DEMO_KEY: ${DEMO_KEY:?Set DEMO_KEY}
+      # 키가 없는 기존 데모는 JWT 발급을 열지 않는다.
+      JWT_SECRET: ${JWT_SECRET:-}
       # 기존 .env는 그대로 실행할 수 있다. 비어 있는 역할 키는 인증에 사용하지 않는다.
       BUYER_A_KEY: ${BUYER_A_KEY:-}
       BUYER_B_KEY: ${BUYER_B_KEY:-}

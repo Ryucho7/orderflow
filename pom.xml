@@ -19,6 +19,11 @@
     </properties>
 
     <dependencies>
+        <!-- JWT 서명과 검증은 Spring Security의 Nimbus 구현을 사용한다. -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
