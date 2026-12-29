@@ -10,7 +10,55 @@
 | POS 저장 직후 응답 유실 | PAID | PENDING | 1 |
 | 같은 주문 ID로 재전송 후 응답 수신 | PAID | ACKED | 1 |
 
-## 직접 실행하기
+## 8~13단계 HTML 학습 노트
+
+저장소를 받은 뒤 [학습 시작](docs/주문으로_배우는_백엔드/학습_시작.html)을 브라우저로 연다. 설명과 상황별 예제는 오프라인에서도 작동한다. 각 장의 소스 링크는 로컬 파일로, 변경 내역은 비공개 GitHub 커밋으로 연결된다.
+
+| 단계 | 확인할 내용 |
+| --- | --- |
+| [8. JWT 인증](docs/주문으로_배우는_백엔드/08_JWT_인증과_권한_관리.html) | Maven과 Spring Boot의 차이, BCrypt, 로그인과 갱신 키 회전 |
+| [9. 멀티테넌트](docs/주문으로_배우는_백엔드/09_SaaS_멀티테넌트_구조.html) | 매장별 주문·승인·캐시와 매출 범위 |
+| [10. MSA](docs/주문으로_배우는_백엔드/10_MSA_서비스_분리.html) | 별도 Spring Boot 앱과 DB, 장애 시 503과 정상 0원 구분 |
+| [11. Kafka](docs/주문으로_배우는_백엔드/11_Kafka_이벤트_처리.html) | 승인 이벤트 보관, 소비 중단과 복구, 중복 방지 |
+| [12. APM](docs/주문으로_배우는_백엔드/12_APM과_서비스_모니터링.html) | OpenTelemetry, Jaeger와 Prometheus |
+| [13. 부하 테스트](docs/주문으로_배우는_백엔드/13_부하_테스트와_성능_개선.html) | 24만 건 합성 데이터의 인덱스 적용 전후 비교 |
+
+### 확장 실습 실행
+
+Node.js 22.12 이상과 Docker Compose를 사용한다. 최초 실행 때 이미지 다운로드가 필요하다. 기존 데모와 별도인 `orderflow-lab` 프로젝트에 전용 DB와 키 파일 `.env.lab`을 만든다. 키 파일은 Git에 올리지 않고 볼륨을 다시 사용할 때 보관한다.
+
+```powershell
+node scripts/lab.mjs up
+node scripts/lab.mjs ps
+# 실습 계정과 주문을 추가하고 ledger를 잠시 멈춘 뒤 재기동한다.
+node scripts/verify-lab.mjs
+# 읽기 요청 하나를 생성하고 두 서비스에 걸친 트레이스와 지표를 확인한다.
+node scripts/monitor.mjs
+# 실습 DB 볼륨과 키 파일을 유지한 채 확장 서버를 종료한다.
+node scripts/lab.mjs down
+# 임시 DB에서만 테스트한다. 실행 후 해당 프로젝트와 볼륨을 정리한다.
+node scripts/load.mjs
+```
+
+확장 API는 127.0.0.1:18108, [Jaeger](http://127.0.0.1:18109)는 18109, [Prometheus](http://127.0.0.1:18110)는 18110을 쓴다. 부하 실습은 18113을 사용한다. 관측 화면에는 인증이 없으므로 외부에 공개하지 않는다. 부하 실험의 [측정값](docs/주문으로_배우는_백엔드/매출조회_측정결과.json)은 단일 PC에서 측정한 조회 사례다.
+
+### 인증과 매장 범위
+
+기본 데모의 기존 키는 `demo`에 귀속된다. 확장 실습에서는 주문 API에 `X-Demo-Key` 또는 `Authorization: Bearer <accessToken>` 중 하나를 보낸다. 계정 패스워드는 12자 이상, UTF-8 기준 최대 72바이트다. 등록 계정 예제는 [실습 스크립트](scripts/verify-lab.mjs)를 참고한다.
+
+| 경로 | 입력과 결과 |
+| --- | --- |
+| POST /api/v1/auth/register | 운영자 전용. account 안에 tenant, username, password를 넣고 별도로 role을 지정한다. 성공 201, 중복 또는 매장 없음 409 |
+| POST /api/v1/auth/login | tenant, username, password로 접근 JWT 10분과 갱신 키를 발급한다. 로그인 세션은 최초 발급 후 7일 |
+| POST /api/v1/auth/refresh | refreshToken을 한 번 교환한다. 사용한 키가 다시 들어오면 해당 세션을 폐기하고 401 |
+| POST /api/v1/auth/logout | 접근 JWT를 보낸 세션을 폐기한다. 성공 204 |
+| GET /api/v2/ledger?date=2026-12-30 | REPORT 권한으로 해당 매장의 한국시간 승인일별 주문 건수와 총액을 조회한다. 집계 서비스에 연결할 수 없으면 503 |
+
+역할은 BUYER, CASHIER, REPORT 중 하나이며 매장은 demo, east, west로 준비했다. 기존 데모 키는 계정 등록 권한도 가진 실습용 운영자 키다. 키가 없는 환경에서는 JWT 발급 기능이 꺼진다. 서명 키가 있는 실습 환경에서 토큰을 회전하며 인증된 매장은 API 파라미터로 변경할 수 없다.
+
+기존 상품별 매출은 주문 DB를 조회한다. 확장 실습의 ledger는 Kafka를 활성화한 뒤 최초 승인된 주문만 별도로 모은다. 집계에는 지연이 있을 수 있고 이전 주문은 소급하지 않는다. 발행 대기 행과 브로커의 소비 지연, 검토 대상과 원본을 대조한다. 결제나 POS 전송을 다시 호출하지 않는다. 단일 Kafka 노드와 모의 승인을 쓰는 환경이며 실서비스 정산 시스템의 가용성과 성능을 보장하지 않는다.
+
+## 기본 데모 직접 실행하기
 
 Docker Compose와 PowerShell 7로 검증했다. 저장소 루트에서 실행한다.
 
@@ -73,7 +121,7 @@ PowerShell 7.2 이상과 Docker Compose로 아래 명령을 실행한다. 기존
 
 기존 `DEMO_KEY`는 주문 생성·본인 주문 조회·매장 모의 승인·매장 매출 조회 권한을 유지한다. 구매자 전용 키는 자기 주문만 생성·조회하고, 승인 담당자와 매출 담당자는 각자의 업무만 할 수 있다. 키 설정과 제한은 [실습 가이드](docs/주문으로_배우는_스프링_시큐리티.md)를 참고한다.
 
-기존 데모를 업그레이드할 때는 DB를 백업하고 기존 앱을 중지한 뒤 같은 `.env`와 볼륨으로 `docker compose up -d --build --wait`를 실행한다. Nginx 설정을 다시 읽도록 기존 게이트웨이도 재시작한다. Flyway V4가 이전 주문에 `demo` 소유자를 지정하고 요청 키 유일성을 주문자별로 바꾼다. V3 앱과 혼용할 수 없다.
+기존 데모를 업그레이드할 때는 DB를 백업하고 기존 앱을 중지한 뒤 같은 `.env`와 볼륨으로 `docker compose up -d --build --wait`를 실행한다. Nginx 설정을 다시 읽도록 기존 게이트웨이도 재시작한다. V4가 기존 주문의 소유자를, V6가 매장을 `demo`로 지정한다. V5는 계정과 로그인 세션을, V7은 승인 이벤트를, V8은 매장별 승인일 인덱스를 추가한다. 이전 앱은 새 유일 제약과 호환되지 않으므로 동시에 쓰지 않는다.
 
 ## 처리 흐름
 
@@ -126,8 +174,8 @@ sequenceDiagram
 
 ## 검증과 한계
 
-JDK 21, Maven 3.9, Docker 환경에서 `mvn -B -ntp clean verify`를 실행한다. [통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)는 Testcontainers로 독립된 PostgreSQL과 Redis를 띄운다. GitHub Actions에서도 같은 명령을 실행한다.
+JDK 21, Maven 3.9, Docker 환경에서 `mvn -B -ntp clean verify`를 실행한다. [통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)는 Testcontainers로 독립된 PostgreSQL과 Redis를 띄운다. 집계 서비스는 `mvn -B -ntp -f ledger/pom.xml clean verify`로 검증한다. GitHub Actions에서도 두 명령을 실행한다.
 
-실험 범위는 단일 매장, 단일 통화, 모의 승인과 모의 POS 접수다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 주문 ID를 저장한다. `posReceived`는 실험을 위한 관측값이다. 실제 기기 출력, 네트워크 단절, 외부 결제 승인, 취소와 정산은 검증 범위에 포함되지 않는다. 실서비스에서 재전송하려면 수신 측 중복 방지와 접수 대조 방법을 먼저 확정해야 한다.
+기본 데모의 실험 범위는 단일 매장, 단일 통화, 모의 승인과 모의 POS 접수다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 주문 ID를 저장한다. `posReceived`는 실험을 위한 관측값이다. 실제 기기 출력, 네트워크 단절, 외부 결제 승인, 취소와 정산은 검증 범위에 포함되지 않는다. 실서비스에서 재전송하려면 수신 측 중복 방지와 접수 대조 방법을 먼저 확정해야 한다.
 
 [직접 실험할 과제와 다음 개발 순서](docs/실습과제.md)

@@ -135,6 +135,11 @@ class OrderFlowTest {
         assertThat(sql.sql("select owner_id from legacy_orders.orders").query(String.class).list())
                 .containsExactly("demo", "demo");
         assertThat(sql.sql("select sum(amount) from legacy_orders.orders").query(Long.class).single()).isEqualTo(8100);
+        // 이전 주문은 demo 매장으로 이관한다. 과거 주문을 새 Kafka 이벤트로 재발행하지 않는다.
+        migrations.target("8").load().migrate();
+        assertThat(sql.sql("select tenant_id from legacy_orders.orders").query(String.class).list())
+                .containsExactly("demo", "demo");
+        assertThat(sql.sql("select count(*) from legacy_orders.approval_events").query(Integer.class).single()).isZero();
     }
 
     private static final String AUTH = "/api/v1/auth/";
