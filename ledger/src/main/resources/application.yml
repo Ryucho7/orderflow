@@ -1,6 +1,14 @@
 # 별도의 PostgreSQL 계정과 볼륨을 사용한다. 주문 DB를 참조하지 않는다.
 spring:
   application.name: ledger
+  kafka:
+    consumer:
+      group-id: ledger-v1
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      # 집계 DB에 저장한 뒤 레코드별로 오프셋을 반영한다.
+      ack-mode: record
   datasource:
     url: jdbc:postgresql://ledger-db:5432/ledger
     username: ledger

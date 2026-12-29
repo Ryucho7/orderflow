@@ -19,6 +19,11 @@
     </properties>
 
     <dependencies>
+        <!-- 발행 확인을 받은 뒤에만 DB 대기 행을 완료 처리한다. -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
         <!-- JWT 서명과 검증은 Spring Security의 Nimbus 구현을 사용한다. -->
         <dependency>
             <groupId>org.springframework.security</groupId>

@@ -8,6 +8,8 @@ import java.util.function.Supplier;
 import io.github.ryucho7.orderflow.order.application.port.OrderStore;
 import io.github.ryucho7.orderflow.order.domain.Purchase;
 import org.springframework.stereotype.Repository;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -17,7 +19,12 @@ class JpaOrderStore implements OrderStore {
     private final Purchases orders;
     private final RequestHints hints;
 
-    JpaOrderStore(Purchases orders, RequestHints hints) {
+    private final JdbcClient db;
+    private final boolean events;
+
+    JpaOrderStore(Purchases orders, RequestHints hints, JdbcClient db, @Value("${KAFKA_BOOTSTRAP:}") String broker) {
+        this.db = db;
+        this.events = !broker.isBlank();
         this.orders = orders;
         this.hints = hints;
     }
@@ -58,5 +65,10 @@ class JpaOrderStore implements OrderStore {
         if (!tenant.equals(row.tenantId)) throw new IllegalStateException("승인 대상 매장 불일치");
         if (row.paidAt != null) throw new IllegalStateException("이미 승인된 주문입니다.");
         row.paidAt = paidAt;
+        // 승인·POS 전송 등록·이벤트 원본을 같은 트랜잭션에 기록한다. 네트워크 전송은 커밋 이후 별도 작업이다.
+        if (events) {
+            db.sql("insert into approval_events(order_id, tenant_id, amount, paid_at) values (?, ?, ?, ?)")
+                    .params(id, tenant, row.amount, java.sql.Timestamp.from(paidAt)).update();
+        }
     }
 }

@@ -57,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 스케줄러를 끄고 시계를 제어한다. Redis 장애는 예외를 주입하며 POS는 모의 구현을 사용한다.
  */
 @Testcontainers
-@SpringBootTest(properties = {"orderflow.worker-enabled=false", "DEMO_KEY=test-only"})
+@SpringBootTest(properties = {"orderflow.worker-enabled=false", "KAFKA_BOOTSTRAP=test", "DEMO_KEY=test-only"})
 @AutoConfigureMockMvc
 // 클래스 전용 컨테이너가 종료되기 전에 Spring이 보관한 Redis 연결과 DB 풀을 먼저 닫는다.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -108,7 +108,7 @@ class OrderFlowTest {
     /** 테스트 전용 컨테이너의 주문 데이터만 초기화한다. 각 테스트는 서로 다른 요청 키를 쓴다. */
     @BeforeEach
     void reset() {
-        sql.sql("truncate table orders, order_items, delivery_outbox, pos_receipts").update();
+        sql.sql("truncate table orders, order_items, delivery_outbox, pos_receipts, approval_events").update();
         when(clock.instant()).thenReturn(START);
     }
 
@@ -204,6 +204,7 @@ class OrderFlowTest {
                     .andExpect(status().isOk()).andExpect(content().json("[]"));
         }
         assertThat(sql.sql("select count(*) from delivery_outbox").query(Integer.class).single()).isOne();
+        assertThat(sql.sql("select tenant_id from approval_events").query(String.class).single()).isEqualTo("east");
     }
 
     private String bearer(String tenant, String name, String role) throws Exception {
@@ -809,6 +810,7 @@ class OrderFlowTest {
         } finally {
             sql.sql("delete from delivery_outbox where order_id = ?").param(id).update();
         }
+        assertThat(sql.sql("select count(*) from approval_events").query(Integer.class).single()).isZero();
         http.perform(get(ORDERS + "/" + id).header("X-Demo-Key", "test-only"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.payment").value("UNPAID"));
     }

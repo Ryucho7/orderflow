@@ -2,8 +2,33 @@
 services:
   api:
     environment:
+      KAFKA_BOOTSTRAP: broker:9092
+      # 브로커의 대기 시간이 POS 재전송 타이머를 막지 않게 별도 스레드를 확보한다.
+      SPRING_TASK_SCHEDULING_POOL_SIZE: 3
       LEDGER_URL: http://ledger:8080
       LEDGER_KEY: ${LEDGER_KEY:?Set LEDGER_KEY}
+  # 외부 포트가 없는 단일 노드 KRaft 실습이다. 운영 복제·암호화 설정과 구분한다.
+  broker:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xmx384m -Xms256m"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 12s
+      timeout: 10s
+      retries: 12
   ledger-db:
     image: postgres:17-alpine
     environment:
@@ -20,9 +45,12 @@ services:
   ledger:
     build: ./ledger
     environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
       LEDGER_KEY: ${LEDGER_KEY:?Set LEDGER_KEY}
       LEDGER_PASSWORD: ${LEDGER_PASSWORD:?Set LEDGER_PASSWORD}
     depends_on:
+      broker:
+        condition: service_healthy
       ledger-db:
         condition: service_healthy
     healthcheck:
@@ -31,4 +59,5 @@ services:
       timeout: 3s
       retries: 35
 volumes:
+  kafka-data:
   receipts:
