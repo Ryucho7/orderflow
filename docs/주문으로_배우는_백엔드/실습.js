@@ -1,11 +1,24 @@
 // 오프라인 실습 페이지. 선택에 따른 설명만 바꾸며 주문 API를 호출하지 않는다.
 const menu=document.querySelector('.toolbar .menu');
 const closeButton=document.querySelector('aside .menu');
+// 작은 노트북에서도 뒤쪽 장으로 이동하면 목차 안에서 현재 장이 보이게 한다.
+const sidebar=document.querySelector('aside');
+const activeLink=sidebar.querySelector('[aria-current="page"]');
+if(activeLink && sidebar.clientHeight && activeLink.offsetTop+activeLink.offsetHeight>sidebar.clientHeight){
+    sidebar.scrollTop=activeLink.offsetTop-sidebar.clientHeight/2;
+}
+// 모바일 목차를 닫을 때 읽던 위치를 복원한다. 같은 문서의 링크는 기본 앵커 이동을 따른다.
+let readingPosition=0;
 function setNavigation(open){
+    if(open)readingPosition=window.scrollY;
     document.body.classList.toggle('nav-open',open);
     menu.setAttribute('aria-expanded',String(open));
-    if(open){window.scrollTo(0,0);closeButton.focus()}else{menu.focus()}
+    if(open){window.scrollTo(0,0);closeButton.focus()}
+    else{menu.focus({preventScroll:true});window.scrollTo(0,readingPosition)}
 }
+window.matchMedia('(max-width:820px)').addEventListener('change',event=>{
+    if(!event.matches && document.body.classList.contains('nav-open'))setNavigation(false);
+});
 menu.onclick=()=>setNavigation(true);
 closeButton.onclick=()=>setNavigation(false);
 // 작은 화면에서 같은 문서의 목차 항목을 누르면 본문을 가리지 않게 메뉴를 닫는다.
