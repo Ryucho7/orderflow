@@ -12,8 +12,8 @@ public interface OrderCommands {
     record Placement(UUID orderId, long amount) {}
 
     /** 같은 주문자가 같은 요청 키와 주문 내용을 보내면 최초 주문 ID와 금액을 반환한다. */
-    Placement place(String ownerId, String key, List<RequestedItem> items);
+    Placement place(String tenant, String ownerId, String key, List<RequestedItem> items);
 
     /** 주문 전체에 대한 모의 승인과 최초 전송 등록을 한 작업으로 처리한다. */
-    void approve(UUID id, long amount, Scenario scenario);
+    void approve(String tenant, UUID id, long amount, Scenario scenario);
 }

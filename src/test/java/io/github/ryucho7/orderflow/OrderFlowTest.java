@@ -178,6 +178,46 @@ class OrderFlowTest {
         http.perform(get(path).header("Authorization", session)).andExpect(status().isUnauthorized());
     }
 
+    /** 매장명은 로그인 때 확인한다. 요청 파라미터나 헤더를 바꿔 다른 매장 주문을 승인할 수 없다. */
+    @Test
+    void tenantsIsolateReadsWritesAndSales() throws Exception {
+        String east = bearer("east", "same", "BUYER");
+        String west = bearer("west", "same", "BUYER");
+        String cashier = bearer("east", "desk", "CASHIER");
+        String reporter = bearer("east", "staff", "REPORT");
+        String order = createForTenant(east);
+        String other = createForTenant(west);
+        assertThat(order).isNotEqualTo(other);
+        assertThat(createForTenant(east)).isEqualTo(order);
+        http.perform(get(V2 + "/" + order).header("Authorization", west)
+                .header("X-Tenant-Id", "east").param("tenant", "east")).andExpect(status().isNotFound());
+        for (String path : List.of(ORDERS, V2)) {
+            String body = "{\"amount\":3000,\"scenario\":\"NORMAL\"}";
+            http.perform(post(path + "/" + other + "/mock-approval").header("Authorization", cashier)
+                    .contentType("application/json").content(body)).andExpect(status().isNotFound());
+            http.perform(post(path + "/" + order + "/mock-approval").header("Authorization", cashier)
+                    .contentType("application/json").content(body)).andExpect(status().isNoContent());
+            String sales = path.replace("/orders", "/sales?date=2026-12-29");
+            http.perform(get(sales).header("Authorization", reporter))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].amount").value(3000));
+            http.perform(get(sales).header("X-Demo-Key", "test-only").param("tenant", "east"))
+                    .andExpect(status().isOk()).andExpect(content().json("[]"));
+        }
+        assertThat(sql.sql("select count(*) from delivery_outbox").query(Integer.class).single()).isOne();
+    }
+
+    private String bearer(String tenant, String name, String role) throws Exception {
+        return "Bearer " + signIn(tenant, name, role).get("accessToken").asText();
+    }
+
+    /** 매장 구분 없이 같은 주문 키로 호출해 서버의 분리 여부를 확인한다. */
+    private String createForTenant(String bearer) throws Exception {
+        var result = http.perform(post(ORDERS).header("Authorization", bearer).header("Idempotency-Key", "same-key")
+                .contentType("application/json").content("{\"sku\":\"TEA\",\"quantity\":1}"))
+                .andExpect(status().isOk()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsByteArray()).get("orderId").asText();
+    }
+
     /** 키 누락·오류·중복은 401이다. 직전 인증을 세션으로 재사용하거나 로그인 화면으로 보내지 않는다. */
     @Test
     void authenticationIsPerRequest() throws Exception {
@@ -460,14 +500,14 @@ class OrderFlowTest {
         String cacheKey = "orderflow:seen:deferred";
         var items = List.of(new OrderCommands.RequestedItem("TEA", new SaleQuantity(1)));
         transaction.executeWithoutResult(status -> {
-            commands.place("demo", "deferred", items);
+            commands.place("demo", "demo", "deferred", items);
             assertThat(redisClient.hasKey(cacheKey)).isFalse();
             status.setRollbackOnly();
         });
         assertThat(redisClient.hasKey(cacheKey)).isFalse();
         assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isZero();
         transaction.executeWithoutResult(status -> {
-            commands.place("demo", "deferred", items);
+            commands.place("demo", "demo", "deferred", items);
             assertThat(redisClient.hasKey(cacheKey)).isFalse();
         });
         assertThat(redisClient.hasKey(cacheKey)).isTrue();

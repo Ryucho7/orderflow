@@ -31,9 +31,9 @@ public final class OrderService implements OrderCommands {
 
     /** 실제 저장된 주문을 기준으로 재요청 내용을 대조한다. */
     @Override
-    public Placement place(String ownerId, String key, List<RequestedItem> items) {
+    public Placement place(String tenant, String ownerId, String key, List<RequestedItem> items) {
         var requested = quantities(items);
-        Purchase order = orders.insertOrLoad(ownerId, key, () -> createOrder(key, requested));
+        Purchase order = orders.insertOrLoad(tenant, ownerId, key, () -> createOrder(key, requested));
         if (!order.matches(requested)) throw new OrderFailure(REQUEST_KEY_CONFLICT);
         return new Placement(order.id(), order.amount());
     }
@@ -65,11 +65,11 @@ public final class OrderService implements OrderCommands {
 
     /** 최초 승인만 저장과 전송 등록으로 이어진다. 재승인은 금액과 시나리오를 대조한다. */
     @Override
-    public void approve(UUID id, long amount, Scenario scenario) {
-        Purchase order = orders.lockForPayment(id).orElseThrow(() -> new OrderFailure(ORDER_NOT_FOUND));
+    public void approve(String tenant, UUID id, long amount, Scenario scenario) {
+        Purchase order = orders.lockForPayment(tenant, id).orElseThrow(() -> new OrderFailure(ORDER_NOT_FOUND));
         switch (order.approve(amount, clock.instant())) {
             case FIRST_APPROVAL -> {
-                orders.recordApproval(id, order.paidAt());
+                orders.recordApproval(tenant, id, order.paidAt());
                 deliveries.enqueue(id, scenario, order.paidAt());
             }
             case ALREADY_PAID -> {

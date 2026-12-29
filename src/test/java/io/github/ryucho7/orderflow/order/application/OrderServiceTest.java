@@ -35,15 +35,15 @@ class OrderServiceTest {
     /** 주문 후보가 필요한 경우에만 주입한 상품 조회 함수를 사용해 두 줄을 한 품목으로 합친다. */
     @Test
     void placeCombinesQuantitiesBeforePricing() {
-        when(orders.insertOrLoad(eq("buyer-a"), eq("new"), any())).thenAnswer(call -> {
-            Supplier<Purchase> create = call.getArgument(2);
+        when(orders.insertOrLoad(eq("east"), eq("buyer-a"), eq("new"), any())).thenAnswer(call -> {
+            Supplier<Purchase> create = call.getArgument(3);
             Purchase order = create.get();
             assertThat(order.items()).hasSize(1);
             assertThat(order.items().getFirst().quantity()).isEqualTo(2);
             return order;
         });
 
-        var result = service.place("buyer-a", "new", List.of(ONE, ONE));
+        var result = service.place("east", "buyer-a", "new", List.of(ONE, ONE));
         assertThat(result.amount()).isEqualTo(6000);
         verifyNoInteractions(deliveries);
     }
@@ -53,11 +53,11 @@ class OrderServiceTest {
     void replayUsesSavedPriceAndRejectsChangedItems() {
         var oldTea = new Product("TEA", 2500);
         Purchase existing = Purchase.place("replay", oldTea, new SaleQuantity(1), NOW);
-        when(orders.insertOrLoad(eq("buyer-a"), eq("replay"), any())).thenReturn(existing);
+        when(orders.insertOrLoad(eq("east"), eq("buyer-a"), eq("replay"), any())).thenReturn(existing);
 
-        assertThat(service.place("buyer-a", "replay", List.of(ONE))).isEqualTo(
+        assertThat(service.place("east", "buyer-a", "replay", List.of(ONE))).isEqualTo(
                 new OrderCommands.Placement(existing.id(), 2500));
-        assertThatThrownBy(() -> service.place("buyer-a", "replay", List.of(ONE, ONE)))
+        assertThatThrownBy(() -> service.place("east", "buyer-a", "replay", List.of(ONE, ONE)))
                 .isInstanceOfSatisfying(OrderFailure.class,
                         e -> assertThat(e.reason()).isEqualTo(OrderFailure.Reason.REQUEST_KEY_CONFLICT));
     }
@@ -67,17 +67,17 @@ class OrderServiceTest {
     void firstApprovalPersistsBeforeEnqueueAndReplayDoesNotEnqueue() {
         Purchase order = Purchase.place("paid", TEA, ONE.quantity(), NOW);
         UUID id = order.id();
-        when(orders.lockForPayment(id)).thenReturn(Optional.of(order));
+        when(orders.lockForPayment("east", id)).thenReturn(Optional.of(order));
         when(deliveries.scenario(id)).thenReturn(Scenario.NORMAL);
 
-        service.approve(id, 3000, Scenario.NORMAL);
-        service.approve(id, 3000, Scenario.NORMAL);
+        service.approve("east", id, 3000, Scenario.NORMAL);
+        service.approve("east", id, 3000, Scenario.NORMAL);
 
         var steps = inOrder(orders, deliveries);
-        steps.verify(orders).lockForPayment(id);
-        steps.verify(orders).recordApproval(id, NOW);
+        steps.verify(orders).lockForPayment("east", id);
+        steps.verify(orders).recordApproval("east", id, NOW);
         steps.verify(deliveries).enqueue(id, Scenario.NORMAL, NOW);
-        steps.verify(orders).lockForPayment(id);
+        steps.verify(orders).lockForPayment("east", id);
         steps.verify(deliveries).scenario(id);
         verifyNoMoreInteractions(orders, deliveries);
     }
@@ -86,11 +86,11 @@ class OrderServiceTest {
     @Test
     void wrongAmountDoesNotRegisterDelivery() {
         Purchase order = Purchase.place("wrong", TEA, ONE.quantity(), NOW);
-        when(orders.lockForPayment(order.id())).thenReturn(Optional.of(order));
-        assertThatThrownBy(() -> service.approve(order.id(), 1, Scenario.NORMAL))
+        when(orders.lockForPayment("east", order.id())).thenReturn(Optional.of(order));
+        assertThatThrownBy(() -> service.approve("east", order.id(), 1, Scenario.NORMAL))
                 .isInstanceOfSatisfying(OrderFailure.class,
                         e -> assertThat(e.reason()).isEqualTo(OrderFailure.Reason.AMOUNT_MISMATCH));
-        verify(orders, never()).recordApproval(any(), any());
+        verify(orders, never()).recordApproval(any(), any(), any());
         verifyNoInteractions(deliveries);
     }
 }

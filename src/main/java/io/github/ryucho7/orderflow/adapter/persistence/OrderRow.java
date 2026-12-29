@@ -19,6 +19,9 @@ class OrderRow {
     // 주문 소유자는 생성 당시의 인증 계정으로 고정한다.
     @Column(updatable = false, nullable = false, length = 64)
     String ownerId;
+    // 매장 소속은 주문 생성 시 고정한다.
+    @Column(updatable = false, nullable = false, length = 32)
+    String tenantId;
     @Column(updatable = false)
     long amount;
     @Column(updatable = false)

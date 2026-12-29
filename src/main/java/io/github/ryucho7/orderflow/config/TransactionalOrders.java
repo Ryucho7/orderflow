@@ -25,13 +25,13 @@ class TransactionalOrders implements OrderCommands {
 
     /** 마스터와 품목을 같은 트랜잭션에서 저장한다. */
     @Override
-    public Placement place(String ownerId, String key, List<RequestedItem> items) {
-        return service.place(ownerId, key, items);
+    public Placement place(String tenant, String ownerId, String key, List<RequestedItem> items) {
+        return service.place(tenant, ownerId, key, items);
     }
 
     /** 잠금 조회부터 최초 승인 반영과 전송 등록까지 한 번에 커밋한다. */
     @Override
-    public void approve(UUID id, long amount, Scenario scenario) {
-        service.approve(id, amount, scenario);
+    public void approve(String tenant, UUID id, long amount, Scenario scenario) {
+        service.approve(tenant, id, amount, scenario);
     }
 }

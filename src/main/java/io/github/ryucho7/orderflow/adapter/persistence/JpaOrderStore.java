@@ -24,12 +24,13 @@ class JpaOrderStore implements OrderStore {
 
     /** 캐시가 있으면 DB 조회를 먼저 시도한다. 오래된 키라면 신규 주문 경로에서 다시 대조한다. */
     @Override
-    public Purchase insertOrLoad(String ownerId, String key, Supplier<Purchase> candidate) {
+    public Purchase insertOrLoad(String tenant, String ownerId, String key, Supplier<Purchase> candidate) {
         // 기존 데모의 캐시 키는 유지한다. 요청 키에 허용되지 않는 콜론으로 다른 구매자의 범위를 나눈다.
         String cacheKey = ownerId.equals("demo") ? key : ownerId + ":" + key;
+        if (!tenant.equals("demo")) cacheKey = tenant + ":" + ownerId + ":" + key;
         boolean seen = hints.seen(cacheKey);
-        Optional<OrderRow> prior = seen ? orders.findByOwnerIdAndRequestKey(ownerId, key) : Optional.empty();
-        OrderRow saved = prior.orElseGet(() -> orders.insertOrLoad(ownerId, candidate.get()));
+        Optional<OrderRow> prior = seen ? orders.findByTenantIdAndOwnerIdAndRequestKey(tenant, ownerId, key) : Optional.empty();
+        OrderRow saved = prior.orElseGet(() -> orders.insertOrLoad(tenant, ownerId, candidate.get()));
         if (!seen) rememberAfterCommit(cacheKey);
         return saved.toDomain();
     }
@@ -46,14 +47,15 @@ class JpaOrderStore implements OrderStore {
 
     /** 승인 여부를 판단하기 전에 주문 행을 잠근다. */
     @Override
-    public Optional<Purchase> lockForPayment(UUID id) {
-        return orders.lockForPayment(id).map(OrderRow::toDomain);
+    public Optional<Purchase> lockForPayment(String tenant, UUID id) {
+        return orders.lockForPayment(tenant, id).map(OrderRow::toDomain);
     }
 
     /** 같은 트랜잭션에서 잠금 조회한 관리 엔티티를 다시 찾아 승인 시각만 반영한다. */
     @Override
-    public void recordApproval(UUID id, Instant paidAt) {
+    public void recordApproval(String tenant, UUID id, Instant paidAt) {
         OrderRow row = orders.findById(id).orElseThrow();
+        if (!tenant.equals(row.tenantId)) throw new IllegalStateException("승인 대상 매장 불일치");
         if (row.paidAt != null) throw new IllegalStateException("이미 승인된 주문입니다.");
         row.paidAt = paidAt;
     }

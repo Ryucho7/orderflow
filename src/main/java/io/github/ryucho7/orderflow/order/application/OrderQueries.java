@@ -26,14 +26,14 @@ public final class OrderQueries {
     public record Sales(String sku, long paidOrders, long amount) {}
 
     /** 다른 주문자의 주문과 존재하지 않는 주문을 동일하게 처리한다. */
-    public BasketDetail basketDetail(String ownerId, UUID id) {
-        return store.findDetail(ownerId, id).orElseThrow(() -> new OrderFailure(OrderFailure.Reason.ORDER_NOT_FOUND));
+    public BasketDetail basketDetail(String tenant, String ownerId, UUID id) {
+        return store.findDetail(tenant, ownerId, id).orElseThrow(() -> new OrderFailure(OrderFailure.Reason.ORDER_NOT_FOUND));
     }
 
     /** 한국시간 자정은 포함하고 다음 자정은 제외한다. 공백 필터는 전체 상품을 의미한다. */
-    public List<Sales> dailySales(LocalDate date, String sku) {
+    public List<Sales> dailySales(String tenant, LocalDate date, String sku) {
         Instant from = date.atStartOfDay(SEOUL).toInstant();
         Instant until = date.plusDays(1).atStartOfDay(SEOUL).toInstant();
-        return store.salesBetween(from, until, sku == null || sku.isBlank() ? null : sku);
+        return store.salesBetween(tenant, from, until, sku == null || sku.isBlank() ? null : sku);
     }
 }
