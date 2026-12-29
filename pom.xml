@@ -19,6 +19,9 @@
     </properties>
 
     <dependencies>
+        <!-- 실습용 내부 포트에서만 Prometheus가 지표를 수집한다. -->
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
+        <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
         <!-- 발행 확인을 받은 뒤에만 DB 대기 행을 완료 처리한다. -->
         <dependency>
             <groupId>org.apache.kafka</groupId>

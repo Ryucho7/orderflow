@@ -1,4 +1,6 @@
 # 별도의 PostgreSQL 계정과 볼륨을 사용한다. 주문 DB를 참조하지 않는다.
+# API별 응답 시간을 누적 구간으로 기록해 Prometheus에서 p95를 계산한다.
+management.metrics.distribution.percentiles-histogram.http.server.requests: true
 spring:
   application.name: ledger
   kafka:
