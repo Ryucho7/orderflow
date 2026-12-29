@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -46,6 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 @SpringBootTest(properties = {"orderflow.worker-enabled=false", "DEMO_KEY=test-only"})
 @AutoConfigureMockMvc
+// 클래스 전용 컨테이너가 종료되기 전에 Spring이 보관한 Redis 연결과 DB 풀을 먼저 닫는다.
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class OrderFlowTest {
     @Container
     static final PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17-alpine");
