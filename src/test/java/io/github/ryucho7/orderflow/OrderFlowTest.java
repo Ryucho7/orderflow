@@ -75,6 +75,10 @@ class OrderFlowTest {
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry props) {
+        // 체험 전용 스키마는 실습 DB에서만 따로 준비한다.
+        props.add("orderflow.playground", () -> true);
+        props.add("spring.sql.init.mode", () -> "always");
+        props.add("spring.sql.init.schema-locations", () -> "classpath:playground.sql");
         props.add("orderflow.jwt-secret", () -> java.util.Base64.getEncoder().encodeToString(BUYER_B.getBytes()));
         props.add("orderflow.buyer-a-key", () -> BUYER_A);
         props.add("orderflow.buyer-b-key", () -> BUYER_B);
@@ -92,6 +96,32 @@ class OrderFlowTest {
     @Autowired JdbcClient sql;
     @Autowired TransactionTemplate transaction;
     @Autowired OrderCommands commands;
+    @Autowired io.github.ryucho7.orderflow.playground.Receipts receipts;
+
+    /** 공개 주문의 재전송, 세션별 분리, 자동 만료 및 기존 주문 API 권한을 함께 확인한다. */
+    @Test
+    void playgroundIsolation() throws Exception {
+        String path = "/api/v1/playground";
+        String a = "a".repeat(64), b = "b".repeat(64);
+        UUID id = UUID.randomUUID();
+        String body = "{\"id\":\"" + id + "\",\"cups\":2}";
+        http.perform(get(path)).andExpect(status().isUnauthorized());
+        http.perform(get("/api/v1/sales?date=2000-01-01").header("X-Visit",a))
+                .andExpect(status().isUnauthorized());
+        for (boolean created : new boolean[]{true,false}) {
+            http.perform(post(path).contentType("application/json").content(body).header("X-Visit",a))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.created").value(created))
+                    .andExpect(jsonPath("$.orders").value(1)).andExpect(jsonPath("$.amount").value(7000));
+        }
+        http.perform(post(path).contentType("application/json").content(body.replace(":2}",":3}")).header("X-Visit",a))
+                .andExpect(status().isConflict());
+        http.perform(get(path).header("X-Visit",b)).andExpect(jsonPath("$.orders").value(0));
+        sql.sql("update playground.receipt set expires_at=now()-interval '1 minute' where request_id=?").param(id).update();
+        http.perform(get(path).header("X-Visit",a)).andExpect(jsonPath("$.amount").value(0));
+        receipts.expire();
+        assertThat(sql.sql("select count(*) from playground.receipt where request_id=?")
+                .param(id).query(Integer.class).single()).isZero();
+    }
     @Autowired DeliveryWorker worker;
     @Autowired Outbox outbox;
     @MockitoBean Clock clock;
