@@ -21,3 +21,12 @@ infra/aws/__pycache__/
 infra/aws/*.tar
 infra/aws/.venv/
 infra/aws/release/
+# 개인 인증서, 로컬 키와 인프라 상태 파일은 공개 저장소에서 제외한다.
+*.pem
+*.key
+*.jks
+*.p12
+*.pfx
+*.keystore
+*.tfstate*
+.aws/
