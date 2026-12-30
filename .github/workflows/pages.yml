@@ -1,4 +1,4 @@
-# main의 체험판이 바뀌면 허용한 정적 파일 여섯 개만 배포한다.
+# main의 체험판이 바뀌면 허용한 정적 파일 여덟 개만 배포한다.
 name: Publish Flow Demo
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
       - name: 공개할 파일만 복사
         run: |
           mkdir "$RUNNER_TEMP/site"
-          for file in index.html app.js style.css sample.js font.css OFL.txt; do
+          for file in index.html app.js style.css sample.js font.css OFL.txt PretendardVariable.woff2 Pretendard-OFL.txt; do
             test -s "demo/$file" && test ! -L "demo/$file" || exit 1
             cp "demo/$file" "$RUNNER_TEMP/site/"
           done

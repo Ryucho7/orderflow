@@ -14,10 +14,13 @@ function receipt(){
     options.forEach(o=>o.disabled=attempts>0);
     show('attempt',attempts+'회');
     show('stored',pos.size+'건');
-    show('result',ack?'접수 확인':attempts?'접수 여부 미확정':'전송 대기');
-    show('explain',ack?(attempts>1?'두 번 전송했지만 POS에는 한 건만 저장됐습니다.':'첫 시도에 접수 응답이 도착했습니다.'):
-        attempts?'서버는 응답을 받지 못했습니다. 같은 주문 ID로 한 번 더 전송해 보세요.':'승인만 끝난 상태입니다. 첫 전송 상황을 선택하고 POS로 보내세요.');
-    show('send',ack?'접수 완료':attempts?'같은 ID로 재전송':'POS로 전송');
+    // 손님에게 도착한 알림과 매장이 실제로 받은 수량을 구분한다.
+    byId('order-panel').classList.toggle('received',pos.size===1);
+    show('paid','1회');
+    show('result',ack?'주문 한 건이 접수됐어요':attempts?'매장은 받았지만 알림이 끊겼어요':'주문을 기다리고 있어요');
+    show('explain',ack?(attempts>1?'두 번 보냈지만 주문 번호가 같아요.':'첫 번째 주문이 바로 도착했어요.')+' 커피는 '+cups+'잔만 만들어요.':
+        attempts?'손님은 아직 접수 여부를 몰라요. 같은 주문 번호로 다시 보내 보세요.':'커피 '+cups+'잔의 결제가 끝났다고 가정해요. 이제 주문서를 매장에 보내 보세요.');
+    show('send',ack?'접수 완료':attempts?'같은 번호로 다시 보내기':'주문 보내기');
     byId('send').disabled=ack;
     const entries=['모의 결제 승인 · '+won(cups*3500)];
     if(attempts)entries.push('POS 저장 · 주문 #042');
@@ -34,18 +37,25 @@ byId('send').onclick=()=>{
     pos.add('042');
     ack=attempts>1||options[1].checked;
     receipt();
+    // 좁은 화면에서 재전송 버튼과 매장 반응을 한 번에 확인한다.
+    if(matchMedia('(max-width:850px)').matches){
+        byId('send').scrollIntoView({block:'start'});
+    }
+    if(ack)byId('reset').focus({preventScroll:true});
 };
-byId('reset').onclick=()=>{attempts=0;ack=false;cups=2;pos.clear();options[0].checked=true;receipt()};
+byId('reset').onclick=()=>{attempts=0;ack=false;cups=2;pos.clear();options[0].checked=true;receipt();
+    byId('plus').focus({preventScroll:true});
+    if(matchMedia('(max-width:850px)').matches)byId('order-panel').scrollIntoView()};
 receipt();
 
 // 일별 합계는 상단에, 같은 매장과 날짜의 보류 행은 하단에 표시한다. 사유 필터는 보류 목록에만 적용한다.
 const reasons=['결제 누락','주문 누락','중복 승인','금액 불일치','초과 환불'];
 const help=[
- '주문은 있지만 승인 내역이 없습니다. 결제사 원거래를 확인하기 전에는 새 결제를 요청하지 않습니다.',
- '결제만 있고 대응하는 주문을 찾을 수 없습니다. 매장과 원거래 번호를 대조합니다.',
- '한 주문에 승인이 두 건입니다. 임의로 한 건을 선택하면 중복 승인을 놓칠 수 있습니다.',
- '승인액이나 환불액이 주문 기록과 다릅니다. 두 금액을 각각 비교합니다.',
- '환불액이 승인액을 넘어섰습니다. 원승인과 환불 순서를 확인합니다.'
+ '주문은 있는데 카드 승인 기록이 없어요. 다시 결제하기 전에 카드사 기록부터 확인해요.',
+ '카드 결제는 있는데 주문서가 없어요. 매장과 결제 번호가 맞는지 확인해요.',
+ '한 주문에 카드 승인이 두 번 잡혔어요. 실제로 두 번 결제됐는지 확인해야 해요.',
+ '결제액이나 환불액이 주문서와 달라요. 남은 돈이 같더라도 두 금액을 따로 확인해요.',
+ '결제한 돈보다 돌려준 돈이 많아요. 처음 결제한 금액과 환불 순서를 확인해요.'
 ];
 for(let i=1;i<=3;i++)byId('store').add(new Option('매장 '+i,String(i)));
 for(let i=1;i<=31;i++)byId('day').add(new Option('1월 '+i+'일',String(i)));
@@ -54,12 +64,12 @@ let page=0,filtered=[],previous=null;
 const perPage=8;
 function selectRow(item,button,focus){
     const [day,store,id,expected,actual,code]=item;
-    previous=button;
+    previous=button;byId('back').hidden=false;
     document.querySelectorAll('#rows button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
     // 빌드 시 검증한 숫자 열과 코드에 대응하는 설명만 사용한다.
     byId('selected').innerHTML='<h2>주문 #'+id+'</h2><p>매장 '+store+' · 1월 '+day+'일</p>'+
-        '<dl><div><dt>주문 순액</dt><dd>'+won(expected)+'</dd></div><div><dt>결제 순액</dt><dd>'+won(actual)+'</dd></div>'+
-        '<div><dt>정산 반영</dt><dd>0원</dd></div></dl><h3>'+reasons[code]+'</h3><p>'+help[code]+'</p>';
+        '<dl><div><dt>주문서 금액</dt><dd>'+won(expected)+'</dd></div><div><dt>카드 내역</dt><dd>'+won(actual)+'</dd></div>'+
+        '<div><dt>이번 정산에 포함</dt><dd>0원</dd></div></dl><h3>'+reasons[code]+'</h3><p>'+help[code]+'</p>';
     if(focus&&matchMedia('(max-width:900px)').matches)byId('detail').focus();
 }
 function render(){
@@ -70,7 +80,7 @@ function render(){
     show('pages',fmt(page+1)+' / '+fmt(last));
     byId('prev').disabled=!page;
     byId('next').disabled=page+1>=last;
-    if(!items.length){show('selected','해당 조건의 보류 건이 없습니다.');previous=null;return}
+    if(!items.length){show('selected','해당 조건의 보류 건이 없습니다.');previous=null;byId('back').hidden=true;return}
     items.forEach((item,i)=>{
         const tr=document.createElement('tr');
         const [day,store,id,,,why]=item;
@@ -93,7 +103,10 @@ function filter(){
 }
 function preset(s,d,r){byId('store').value=s;byId('day').value=d;byId('why').value=r;filter()}
 byId('clear').onclick=()=>preset(0,0,-1);
-byId('example').onclick=()=>preset(2,2,0);
+byId('example').onclick=()=>{
+    preset(2,2,0);
+    if(matchMedia('(max-width:900px)').matches)byId('detail').focus();
+};
 ['store','day','why'].forEach(id=>byId(id).onchange=filter);
 byId('prev').onclick=()=>{page--;render()};
 byId('next').onclick=()=>{page++;render()};
@@ -106,6 +119,7 @@ function route(){
         if(a.hash===(sales?'#sales':'#order'))a.setAttribute('aria-current','page');
         else a.removeAttribute('aria-current');
     });
+    document.title=(sales?'매장 정산':'커피 주문')+' · 카페의 하루';
     window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);

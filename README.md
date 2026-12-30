@@ -83,4 +83,4 @@ mvn -B -ntp -f ledger/pom.xml clean verify
 
 [demo/index.html](demo/index.html)을 브라우저에서 열어 주문과 정산 화면을 확인할 수 있습니다. [app.js](demo/app.js)는 전송과 조회를 처리하고 [sample.js](demo/sample.js)는 합성 데이터만 담습니다. 실제 고객 자료나 인증 정보는 추가하지 마세요.
 
-`main` 브랜치의 `demo/` 또는 [배포 설정](.github/workflows/pages.yml)을 수정해 푸시하면 GitHub Actions가 지정한 정적 파일 여섯 개를 Pages에 배포합니다. Spring Boot와 AWS 배포는 별도로 관리합니다.
+`main` 브랜치의 `demo/` 또는 [배포 설정](.github/workflows/pages.yml)을 수정해 푸시하면 GitHub Actions가 지정한 정적 파일 여덟 개를 Pages에 배포합니다. Spring Boot와 AWS 배포는 별도로 관리합니다.
