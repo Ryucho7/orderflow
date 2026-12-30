@@ -68,7 +68,9 @@ services:
       retries: 30
   ledger:
     build:
-      context: ./ledger
+      # 루트 Wrapper를 재사용하고 전용 허용 목록으로 집계 소스만 전달한다.
+      context: .
+      dockerfile: ledger/Dockerfile
       target: monitored
     environment:
       <<: *observe

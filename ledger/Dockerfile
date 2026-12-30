@@ -1,13 +1,16 @@
-# 주문 서버의 소스나 DB 접속 정보 없이 독립적으로 패키징한다.
-FROM maven:3.9-eclipse-temurin-21 AS build
+# 공용 Wrapper와 빌드 설정만 복사한다. JDK 21로 실행 JAR을 만들며 테스트는 CI에서 실행한다.
+FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
-COPY pom.xml .
-COPY src/main src/main
-RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle/wrapper/ gradle/wrapper/
+COPY ledger/build.gradle ledger/
+RUN chmod +x gradlew
+COPY ledger/src/main ledger/src/main
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon :ledger:bootJar
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
-COPY --from=build /src/target/ledger-*.jar ledger.jar
+COPY --from=build /src/ledger/build/libs/ledger-*.jar ledger.jar
 USER 10001:10001
 ENTRYPOINT ["java","-jar","ledger.jar"]
 

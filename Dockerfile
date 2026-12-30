@@ -1,14 +1,17 @@
-# 빌드에는 메인 소스만 포함한다. Testcontainers 검증은 별도 CI 작업에서 실행한다.
-FROM maven:3.9-eclipse-temurin-21 AS build
+# 공용 Wrapper와 빌드 설정만 복사한다. JDK 21로 실행 JAR을 만들며 테스트는 CI에서 실행한다.
+FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
-COPY pom.xml .
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle/wrapper/ gradle/wrapper/
+COPY ledger/build.gradle ledger/
+RUN chmod +x gradlew
 COPY src/main src/main
-RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -Dmaven.test.skip=true package
+RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon :bootJar
 
 # 런타임에는 실행 JAR만 복사하고 일반 사용자 권한으로 구동한다.
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
-COPY --from=build /src/target/orderflow-*.jar app.jar
+COPY --from=build /src/build/libs/orderflow-*.jar app.jar
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "app.jar"]
 

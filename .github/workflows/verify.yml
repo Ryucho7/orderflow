@@ -13,7 +13,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-      - run: mvn -B -ntp clean verify
-      # 독립 집계 서비스의 스키마와 중복 이벤트 처리도 함께 검증한다.
-      - run: mvn -B -ntp -f ledger/pom.xml clean verify
+          cache: gradle
+      # 루트와 :ledger의 테스트, QueryDSL 생성과 두 실행 JAR을 한 번에 검증한다.
+      - run: ./gradlew --no-daemon clean build
+      - name: 두 서비스의 실행 JAR 확인
+        run: |
+          test -s build/libs/orderflow-0.1.0-SNAPSHOT.jar
+          test -s ledger/build/libs/ledger-0.1.0-SNAPSHOT.jar
