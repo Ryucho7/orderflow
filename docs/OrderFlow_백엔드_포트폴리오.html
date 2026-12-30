@@ -180,7 +180,7 @@ footer{display:flex;margin-top:auto;padding-top:14px;font-size:12px}.smallhead{m
 <figcaption>상품별 매출 API 응답 시간의 95번째 백분위 · 0~6 ms 공통 눈금 · 13단계 로컬 측정</figcaption></figure>
 <p class="note">로컬 합성 주문 24만 건으로 동시 요청 6개를 유지했습니다. 기존과 적용 후를 A와 B로 두고 ABBA 순서를 두 번 반복했습니다. 회차마다 준비 요청 60건을 제외하고 240건씩 측정해 조건별 960건을 비교했습니다. 실제 매장의 응답 시간은 별도 검증이 필요합니다.</p></section>
 <section id="tests" class="case"><h2>빌드 도구를 바꾼 뒤에도 같은 결과가 나올까?</h2><p>Testcontainers로 띄운 PostgreSQL과 Redis에서 동시 주문과 응답 유실을 재현했습니다. 전송 대기 행 저장에 실패하면 승인까지 롤백되는지도 확인했습니다. Maven과 Gradle 양쪽에서 주문 앱 54개와 집계 앱 2개 테스트가 통과했습니다. 두 도구가 만든 실행 JAR의 라이브러리 목록도 앱별로 대조했습니다.</p></section>
-<section class="fact"><b>재현 자료</b> &nbsp; 비공개 저장소 Ryucho7/orderflow &nbsp; · &nbsp; Java 21 / Spring Boot / Gradle<br>장애 시나리오 &nbsp; scripts/demo.ps1 &nbsp; &nbsp; 성능 비교 &nbsp; scripts/load.mjs &nbsp; &nbsp; 통합 테스트 &nbsp; OrderFlowTest.java</section>
+<section class="fact"><b>재현 자료</b> &nbsp; <a href="https://ryucho7.github.io/orderflow/#order">주문 재전송 체험</a> · <a href="https://github.com/Ryucho7/orderflow">Ryucho7/orderflow</a> &nbsp; · &nbsp; Java 21 / Spring Boot / Gradle<br>장애 시나리오 &nbsp; scripts/demo.ps1 &nbsp; &nbsp; 성능 비교 &nbsp; scripts/load.mjs &nbsp; &nbsp; 통합 테스트 &nbsp; OrderFlowTest.java</section>
 <footer><a href="https://github.com/Ryucho7">github.com/Ryucho7</a><span>OrderFlow &nbsp; / &nbsp; 설계와 성능 &nbsp; · &nbsp; 2 / 2</span></footer></article><div class="screen-end"><a href="https://github.com/Ryucho7">github.com/Ryucho7</a><a href="#top">맨 위로 ↑</a></div></main></div>
 <script>
 // 오프라인 열람용 상태 비교다. 외부 결제나 주문 요청을 보내지 않는다.
