@@ -10,7 +10,23 @@
 | POS 저장 직후 응답 유실 | PAID | PENDING | 1 |
 | 같은 주문 ID로 재전송 후 응답 수신 | PAID | ACKED | 1 |
 
-## 1~13단계 HTML 학습 노트
+[백엔드 포트폴리오](docs/OrderFlow_백엔드_포트폴리오.html) · [14단계 Maven과 Gradle 비교](docs/주문으로_배우는_백엔드/14_Maven에서_Gradle로_전환.html)
+
+## Gradle로 두 서비스 빌드하기
+
+JDK 21과 실행 중인 Docker가 필요하다. IDE에서 저장소의 `settings.gradle`을 열고 Gradle JVM을 21로 선택한다. Windows PowerShell에서는 다음과 같이 실행한다. macOS와 Linux에서는 `./gradlew`를 쓴다.
+
+```powershell
+.\gradlew.bat projects
+.\gradlew.bat clean build
+# 주문 앱과 집계 앱을 각각 패키징할 때
+.\gradlew.bat :bootJar
+.\gradlew.bat :ledger:bootJar
+```
+
+루트가 주문 앱이고 `:ledger`가 독립 집계 앱이다. 실행 JAR은 `build/libs`와 `ledger/build/libs`에 생성된다. 기존 데모와 확장 실습 명령은 그대로 사용한다. 집계 이미지만 직접 빌드할 때는 루트에서 `docker build -f ledger/Dockerfile .`을 실행한다. 공용 Wrapper를 읽으므로 빌드 컨텍스트가 저장소 루트로 바뀌었다. 앱별 허용 목록으로 소스와 설정을 제한한다.
+
+## 1~14단계 HTML 학습 노트
 
 저장소를 받은 뒤 [학습 시작](docs/주문으로_배우는_백엔드/학습_시작.html)을 브라우저로 연다. 설명과 상황별 예제는 오프라인에서도 작동한다. 단계별로 설명한 파일은 로컬 소스로, 과거 코드 비교와 변경 내역은 비공개 GitHub로 연결된다. 첫 커밋에 포함된 실행 환경과 주문 기능을 1·2단계로 나누어 설명한다.
 
@@ -29,6 +45,7 @@
 | [11. Kafka](docs/주문으로_배우는_백엔드/11_Kafka_이벤트_처리.html) | 승인 이벤트 보관, 소비 중단과 복구, 중복 방지 |
 | [12. APM](docs/주문으로_배우는_백엔드/12_APM과_서비스_모니터링.html) | OpenTelemetry, Jaeger와 Prometheus |
 | [13. 부하 테스트](docs/주문으로_배우는_백엔드/13_부하_테스트와_성능_개선.html) | 24만 건 합성 데이터의 인덱스 적용 전후 비교 |
+| [14. Gradle 전환](docs/주문으로_배우는_백엔드/14_Maven에서_Gradle로_전환.html) | Android 모듈과 비교, QueryDSL 생성, 의존성 범위, Docker·CI 및 빌드 실측 |
 
 ### 확장 실습 실행
 
@@ -181,7 +198,7 @@ sequenceDiagram
 
 ## 검증과 한계
 
-JDK 21, Maven 3.9, Docker 환경에서 `mvn -B -ntp clean verify`를 실행한다. [통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)는 Testcontainers로 독립된 PostgreSQL과 Redis를 띄운다. 집계 서비스는 `mvn -B -ntp -f ledger/pom.xml clean verify`로 검증한다. GitHub Actions에서도 두 명령을 실행한다.
+GitHub Actions와 로컬에서 Gradle Wrapper로 주문과 집계 앱을 함께 검증한다. [통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)는 Testcontainers로 PostgreSQL과 Redis를 띄운다. 두 Maven POM은 13단계 재현용으로 유지한다. Maven 3.9가 있으면 Windows PowerShell에서 `./scripts/compare-builds.ps1`로 두 앱의 전체 빌드를 비교할 수 있다. 준비 회차를 제외하고 각 도구를 세 번 실행한다.
 
 기본 데모의 실험 범위는 단일 매장, 단일 통화, 모의 승인과 모의 POS 접수다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 주문 ID를 저장한다. `posReceived`는 실험을 위한 관측값이다. 실제 기기 출력, 네트워크 단절, 외부 결제 승인, 취소와 정산은 검증 범위에 포함되지 않는다. 실서비스에서 재전송하려면 수신 측 중복 방지와 접수 대조 방법을 먼저 확정해야 한다.
 

@@ -1,6 +1,6 @@
 # 상품과 주문으로 배우는 DDD
 
-> 이 글은 7단계까지의 소스를 설명한다. [1~13단계 HTML 학습 노트](주문으로_배우는_백엔드/학습_시작.html)의 9단계에서는 인증된 매장 ID를 추가하고 유일 제약을 매장·주문자·요청 키 조합으로 확장했다. 당시 코드와 비교하려면 [7단계 커밋](https://github.com/Ryucho7/orderflow/tree/d59d685107e7b579ce968df1b2f3bf42fb7d85d0)을 참고한다.
+> 이 글은 7단계까지의 소스를 설명한다. [1~14단계 HTML 학습 노트](주문으로_배우는_백엔드/학습_시작.html)의 9단계에서는 인증된 매장 ID를 추가하고 유일 제약을 매장·주문자·요청 키 조합으로 확장했다. 당시 코드와 비교하려면 [7단계 커밋](https://github.com/Ryucho7/orderflow/tree/d59d685107e7b579ce968df1b2f3bf42fb7d85d0)을 참고한다.
 
 **첫 주문 당시 차는 한 잔에 3,000원이었다.** 손님이 두 잔을 주문했는데 앱이 응답을 받지 못했다. 잠시 뒤 단가가 4,000원으로 올랐다. 앱이 같은 요청 키로 주문을 다시 보내면 얼마를 돌려줘야 할까?
 
@@ -97,7 +97,7 @@ order.approve(amount, clock.instant())
 [PurchaseTest](../src/test/java/io/github/ryucho7/orderflow/order/domain/PurchaseTest.java)의 `priceChangeAppliesOnlyToNewOrders`를 IDE에서 디버그로 실행한다. 첫 번째 `assertThat`에 멈춰 `first.amount()`, `second.amount()`, `first.isPaid()`를 확인한다. 예상값은 각각 6000, 8000, false다.
 
 ```powershell
-mvn -B -ntp "-Dtest=ProductTest,PurchaseTest" test
+.\gradlew.bat :test --tests "ProductTest" --tests "PurchaseTest"
 ```
 
 ### 실습 B · HTTP 요청과 DB 연결
@@ -105,7 +105,7 @@ mvn -B -ntp "-Dtest=ProductTest,PurchaseTest" test
 Docker를 실행하고 [OrderFlowTest](../src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)의 `repricingAfterCacheExpiryPreservesExistingOrderAndDailySales`를 디버그한다. 전용 컨테이너와 테스트용 가격표를 사용한다.
 
 ```powershell
-mvn -B -ntp "-Dtest=OrderFlowTest#repricingAfterCacheExpiryPreservesExistingOrderAndDailySales" test
+.\gradlew.bat :test --tests "OrderFlowTest.repricingAfterCacheExpiryPreservesExistingOrderAndDailySales"
 ```
 
 두 번째 주문 요청에서 `Purchases.insertOrLoad`의 `candidate.amount()`와 `OrderService.place`의 `order.matches(...)` 직전 `order.amount()`를 비교한다. 후보 8,000원과 저장된 주문 6,000원이 서로 다른 이유를 설명해 본다.
