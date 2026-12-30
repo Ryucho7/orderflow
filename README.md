@@ -84,6 +84,12 @@ OrderFlow와 [SettlementFlow](https://github.com/Ryucho7/settlementflow)를 별�
 
 실제 EC2에서 컨테이너 6개를 구동했습니다. 합성 데이터로 마감 전 집계 503, 마감 후 200을 확인했고, 대사 101만 건 중 5만 건을 보류했습니다. 매장·날짜·사유를 지정한 화면과 엑셀의 108건도 대조했습니다. 두 앱은 별도 DB를 쓰며 주문 데이터가 정산 앱으로 자동 전달되지는 않습니다.
 
+### Spring Boot 자동 배포
+
+[12-2단계 HTML](docs/주문으로_배우는_백엔드/12-2_GitHub_Actions와_Spring_Boot_AWS_자동_배포.html) · [테스트와 배포 조건](.github/workflows/verify.yml) · [EC2 교체 절차](infra/aws/deploy.sh)
+
+`feature/14-gradle`의 앱 코드와 빌드 설정을 변경해 푸시하면 테스트에 통과한 JAR만 배포합니다. OIDC 임시 권한과 전용 SSM 문서를 사용하며, 컨테이너 안에서 실행 중인 파일과 두 앱의 조회를 확인합니다. 실제 [주문 배포](https://github.com/Ryucho7/orderflow/actions/runs/52662855842)와 [정산 배포](https://github.com/Ryucho7/settlementflow/actions/runs/52662733401)를 확인했습니다. 단일 서버 교체 중에는 응답이 잠시 끊길 수 있습니다.
+
 ## 검증 범위와 한계
 
 가상 매장과 모의 승인을 사용했습니다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 접수 기록을 저장합니다. 실기기 출력, 외부 결제 승인, 환불·정산 및 다중 Kafka 브로커 장애 대응은 이 프로젝트의 검증 범위 밖입니다. 실제 POS에는 수신 측 중복 방지와 거래 대조 절차가 먼저 필요합니다. 집계는 이벤트 발행을 활성화한 이후의 승인만 반영하므로 원본 매출과 시차가 있을 수 있습니다.
