@@ -44,7 +44,9 @@ class PublicDemoTest(unittest.TestCase):
         resources=public_demo.template(vm)["Resources"]
         self.assertNotIn("CidrIp",resources["RelayIngress"]["Properties"])
         self.assertEqual(resources["Live"]["Properties"]["RouteSettings"][public_demo.ROUTES[0]]["ThrottlingRateLimit"],1)
-        self.assertEqual(len(public_demo.ROUTES),4)
+        self.assertEqual(len(public_demo.ROUTES),7)
+        self.assertNotIn("GET /demo/v1/feed", public_demo.ROUTES)
+        self.assertEqual(len(resources["Live"]["Properties"]["RouteSettings"]),3)
         # 장애와 정상 복귀 모두 같은 주제로 보내되 구독자 주소는 템플릿에 남기지 않는다.
         alarms={k:v["Properties"] for k,v in resources.items() if v["Type"]=="AWS::CloudWatch::Alarm"}
         self.assertEqual(set(alarms),{"ServerErrors","ClientBurst","LambdaErrors","HostHealth"})
@@ -57,6 +59,19 @@ class PublicDemoTest(unittest.TestCase):
         self.assertEqual(rule["Condition"]["StringEquals"]["aws:SourceAccount"],{"Ref":"AWS::AccountId"})
         self.assertCountEqual(rule["Condition"]["ArnEquals"]["aws:SourceArn"],
                               [{"Fn::GetAtt":[key,"Arn"]} for key in alarms])
+
+
+    def test_cafe(self):
+        # 외부에서 다른 방문자를 지정하거나 마감 금액을 조작하지 못하게 한다.
+        uid="12345678-1234-4000-8888-123456789012"
+        for path in ("statement","refund"):
+            for payload in (dict(id=uid,amount=0),dict(id=uid,cups=1,owner="x"),dict(id=uid,refunded=-1)):
+                self.assertEqual(edge.handler(self.event(path,"POST",body=json.dumps(payload)),None)["statusCode"],400)
+        self.assertEqual(edge.handler(self.event("feed"),None)["statusCode"],400)
+        self.assertEqual(edge.project("/statement",dict(entries=[],periods=[],owner="private")),
+                         dict(entries=[],periods=[]))
+        with self.assertRaises(ValueError):
+            edge.project("/statement",dict(entries=[{}]*21,periods=[]))
 
 
 if __name__=="__main__":

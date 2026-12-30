@@ -1,4 +1,4 @@
-"""HTTP API의 고정 경로 세 개만 VPC 안의 체험 전용 프록시에 전달한다."""
+"""체험 주문·정산에 필요한 고정 경로만 VPC 안의 전용 프록시에 전달한다."""
 import json
 import os
 import re
@@ -39,7 +39,10 @@ def request(event):
     body = event.get("body") or ""
     if event.get("isBase64Encoded") or len(body) > 160 or (method == "GET" and body):
         raise ValueError()
-    if path == "/demo/v1/order" and method in ("GET","POST") and not query:
+    if (path in ("/demo/v1/order","/demo/v1/statement","/demo/v1/refund")
+            and method in ("GET","POST") and not query):
+        if path.endswith("/refund") and method!="POST":
+            raise ValueError()
         visit = headers.get("x-visit","")
         if not re.fullmatch("[0-9a-f]{64}",visit):
             raise PermissionError()
@@ -47,12 +50,14 @@ def request(event):
             if headers.get("content-type","").split(";")[0] != "application/json":
                 raise ValueError()
             row = json.loads(body,object_pairs_hook=unique)
-            if not isinstance(row,dict) or set(row) != {"cups","id"}:
+            # 재정산은 화면에서 본 누적 환불 수량만 보낸다. 수수료나 지급액은 받지 않는다.
+            field="refunded" if path.endswith("/statement") else "cups"
+            if not isinstance(row,dict) or set(row) != {field,"id"}:
                 raise ValueError()
-            number(row["cups"],1,10)
+            number(row[field],0 if field=="refunded" else 1,10)
             if not re.fullmatch("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",row["id"]):
                 raise ValueError()
-        return method,"/order",body,{"X-Visit":visit,"Content-Type":"application/json"}
+        return method,path.removeprefix("/demo/v1"),body,{"X-Visit":visit,"Content-Type":"application/json"}
     if path == "/demo/v1/summary" and method=="GET" and not query:
         return method,"/summary",None,{}
     if path == "/demo/v1/issues" and method=="GET" and set(query)=={"store","day","reason","page"}:
@@ -67,8 +72,41 @@ def request(event):
     raise ValueError()
 
 
+def ticket(value):
+    # 이 방문자의 주문 번호만 반환한다. 방문 키, 내부 장부 키는 응답에서 제외한다.
+    if not re.fullmatch("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",value):
+        raise ValueError()
+    return value
+
+
+def statement(data):
+    """유효한 30분 내역에서 최대 두 날짜와 두 달만 공개한다."""
+    rows,periods=data["entries"],data["periods"]
+    if not isinstance(rows,list) or len(rows)>20 or not isinstance(periods,list) or len(periods)>4:
+        raise ValueError()
+    result={"entries":[],"periods":[]}
+    for row in rows:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",row["day"]):
+            raise ValueError()
+        cups=number(row["cups"],1,10)
+        result["entries"].append(dict(id=ticket(row["id"]),day=row["day"],cups=cups,
+            refunded=number(row["refunded"],0,cups),version=number(row["version"],0,11),
+            delta=number(row["delta"],-35000,35000),expires=number(row["expires"],1,9999999999999),
+            **{k:number(row[k],0,35000) for k in ("gross","fee","net","closed")}))
+    for row in periods:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}(-[0-9]{2})?",row["period"]):
+            raise ValueError()
+        result["periods"].append(dict(period=row["period"],orders=number(row["orders"],1,20),
+            **{k:number(row[k],0,700000) for k in ("gross","refund","fee","net","closed")}))
+    return result
+
+
 def project(target, data):
     """PostgreSQL의 고정 합성 자료만 정수 배열로 반환한다. 응답 필드 추가가 공개 범위를 넓히지 않는다."""
+    if target=="/statement":
+        return statement(data)
+    if target=="/refund":
+        return {"id":ticket(data["id"]),"cups":number(data["cups"],1,10)}
     if target=="/order":
         if type(data["created"]) is not bool:
             raise ValueError()

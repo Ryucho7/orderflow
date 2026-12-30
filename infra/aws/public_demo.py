@@ -5,6 +5,8 @@ import lab
 
 NAME = "ryucho7-flow-play-13"
 ROUTES = ["POST /demo/v1/order","GET /demo/v1/order","GET /demo/v1/summary","GET /demo/v1/issues"]
+# 기존 경로의 CloudFormation 식별자를 유지한다. 내부 feed는 공개하지 않는다.
+ROUTES += ["GET /demo/v1/statement","POST /demo/v1/statement","POST /demo/v1/refund"]
 
 
 def settings(session):
@@ -51,7 +53,8 @@ def template(vm):
         add(f"Route{i}","ApiGatewayV2::Route",ApiId=api,RouteKey=route,Target={"Fn::Join":["",["integrations/",link]]})
     add("Live","ApiGatewayV2::Stage",ApiId=api,StageName="$default",AutoDeploy=True,
         DefaultRouteSettings={"ThrottlingBurstLimit":6,"ThrottlingRateLimit":3},
-        RouteSettings={ROUTES[0]:{"ThrottlingBurstLimit":3,"ThrottlingRateLimit":1}})
+        RouteSettings={r:{"ThrottlingBurstLimit":3,"ThrottlingRateLimit":1}
+                       for r in ROUTES if r.startswith("POST ")})
     # 경로별 한도는 실제 경로가 만들어진 이후에만 지정할 수 있다.
     resources["Live"]["DependsOn"] = ["Route"+str(i) for i in range(len(ROUTES))] + ["Logs","Invoke"]
     # 구독 주소는 템플릿에 넣지 않는다. 콘솔 또는 로컬 CLI에서 별도로 본인 확인한다.
