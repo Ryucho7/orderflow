@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 정적 파일만 읽고 외부 API 및 폼 전송은 차단한다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src data: 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="POS 응답 유실을 재현하고 가상 주문 100만 건의 정산 대사 결과를 조회하는 백엔드 포트폴리오 데모입니다.">
+<title>Flow Demo · 주문과 정산</title>
+<link rel="stylesheet" href="font.css"><link rel="stylesheet" href="style.css"><script src="sample.js" defer></script><script src="app.js" defer></script>
+</head><body>
+<!-- 개인정보와 API 인증이 필요 없는 포트폴리오 전용 화면이다. -->
+<header><div class="wrap header">
+<a class="brand" href="#order"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M2 8 14 1l12 7-12 7zM2 13l12 7 12-7v6l-12 7-12-7z"/></svg>Flow Demo</a>
+<nav aria-label="체험 선택"><a href="#order">주문 재현</a><a href="#sales">정산 조회</a></nav>
+<span class="sample">합성 데이터 전용</span></div></header>
+<main class="wrap">
+<noscript>이 데모는 브라우저의 자바스크립트로 동작합니다.</noscript>
+<section id="order-panel">
+<div class="heading"><div><span class="product">OrderFlow</span><h1>주문이 두 번 들어갈까요?</h1>
+<p>결제는 한 번 승인됐습니다. POS가 주문을 저장하고 응답만 잃어버리는 상황을 직접 재현해 보세요.</p></div></div>
+<div class="sim">
+<div class="panel config">
+<h2>주문 #042</h2><div class="row"><b>아메리카노</b><span>한 잔 3,500원</span></div>
+<div class="row"><div class="qty"><button id="minus" aria-label="한 잔 빼기">−</button><strong id="cups">2잔</strong><button id="plus" aria-label="한 잔 추가">+</button></div><strong id="price">7,000원</strong></div>
+<fieldset><legend>첫 전송 상황</legend><label><input name="mode" type="radio" value="loss" checked>POS 저장 후 응답 유실</label><label><input name="mode" type="radio" value="ok">정상 접수</label></fieldset>
+<button class="primary" id="send">POS로 전송</button><button id="reset" class="text">처음으로</button>
+</div>
+<div class="panel terminal">
+<div class="row"><h2>서버와 POS가 본 결과</h2><span>#042</span></div>
+<div id="readout" aria-live="polite">
+<dl class="counter"><div><dt>결제 승인</dt><dd>1건</dd></div><div><dt>전송 시도</dt><dd id="attempt">0회</dd></div><div><dt>POS 저장</dt><dd id="stored">0건</dd></div></dl>
+<strong id="result">전송 대기</strong><p id="explain"></p>
+</div>
+<ol id="events" aria-label="처리 순서"></ol>
+</div></div>
+<div class="note"><h2>같은 ID를 다시 보낼 수 있는 조건</h2>
+<p>이 모의 POS는 주문 ID가 같으면 한 번만 저장합니다. 수신 측에 이런 보장이 없으면 접수 결과를 확인하기 전까지 자동 재전송을 보류해야 합니다.</p>
+<a href="#sales">정산 보류 거래 조회하기 →</a></div>
+<p class="muted">브라우저에서 동작하는 모의 실험입니다. 실제 결제, 주문 발송, 서버 저장은 발생하지 않습니다.</p>
+</section>
+<section id="sales-panel" hidden>
+<div class="heading"><div><span class="product">SettlementFlow</span><h1>매장별 정산 대사</h1>
+<p>가상 주문 100만 건과 결제 이벤트 104만 건을 대조했습니다. 주문 없이 결제만 있는 1만 건도 포함합니다.</p></div></div>
+<div class="filters"><label>매장<select id="store"><option value="0">전체 매장</option></select></label><label>영업일<select id="day"><option value="0">한 달 전체</option></select></label><button id="clear">초기화</button><button id="example">예시 보기 · 매장 2 결제 누락</button></div>
+<dl class="panel metrics"><div><dt>정산 대상액</dt><dd id="net"></dd></div><div><dt>대사 건수</dt><dd id="lines"></dd></div><div><dt>검토 보류</dt><dd id="hold"></dd></div><div><dt>전액 취소</dt><dd id="cancel"></dd></div></dl>
+<div class="lookup">
+<div class="panel list">
+<div class="row title"><h2 id="count" aria-live="polite"></h2><select id="why" aria-label="보류 사유"><option value="-1">사유 전체</option></select></div>
+<table><thead><tr><th>주문 ID</th><th>영업일</th><th>매장</th><th>보류 사유</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="row paging"><button id="prev">이전</button><span id="pages"></span><button id="next">다음</button></div>
+</div>
+<aside class="panel inspect" id="detail" tabindex="-1"><div id="selected" aria-live="polite"></div><button id="back" class="text">목록으로 돌아가기</button></aside></div>
+<p class="muted">2026년 1월 한국 영업일 기준 · AWS에서 실행한 배치 결과를 저장해 브라우저 안에서 조회합니다. 주문 재현과는 독립된 데이터입니다.</p>
+</section>
+</main><footer class="wrap">Ryucho7　/　Backend Portfolio</footer>
+</body></html>

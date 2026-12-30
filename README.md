@@ -78,3 +78,9 @@ mvn -B -ntp -f ledger/pom.xml clean verify
 ## 검증 범위와 한계
 
 가상 매장과 모의 승인을 사용했습니다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 접수 기록을 저장합니다. 실기기 출력, 외부 결제 승인, 환불·정산 및 다중 Kafka 브로커 장애 대응은 이 프로젝트의 검증 범위 밖입니다. 실제 POS에는 수신 측 중복 방지와 거래 대조 절차가 먼저 필요합니다. 집계는 이벤트 발행을 활성화한 이후의 승인만 반영하므로 원본 매출과 시차가 있을 수 있습니다.
+
+## 체험판 수정과 배포
+
+[demo/index.html](demo/index.html)을 브라우저에서 열어 주문과 정산 화면을 확인할 수 있습니다. [app.js](demo/app.js)는 전송과 조회를 처리하고 [sample.js](demo/sample.js)는 합성 데이터만 담습니다. 실제 고객 자료나 인증 정보는 추가하지 마세요.
+
+`main` 브랜치의 `demo/` 또는 [배포 설정](.github/workflows/pages.yml)을 수정해 푸시하면 GitHub Actions가 지정한 정적 파일 여섯 개를 Pages에 배포합니다. Spring Boot와 AWS 배포는 별도로 관리합니다.

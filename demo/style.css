@@ -1,0 +1,63 @@
+/* 같은 주문 번호로 시도와 실제 저장 건수를 비교하도록 두 화면의 기준선을 맞춘다. */
+:root{font:16px/1.65 'Instrument Sans','Malgun Gothic',system-ui,sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere;color:#142e34;background:#f4f7f6;--green:#006b59;--line:#d7e1de;--sub:#52696e;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body,dl,dd,h1,h2,h3,p{margin:0}a{color:var(--green);font-weight:650;text-underline-offset:4px}
+.wrap{width:min(1120px,91%);margin:auto}header{background:white;border-bottom:1px solid var(--line)}
+.header,.brand,nav,.row,.filters,.qty,.inspect dl div{display:flex;align-items:center}
+.header{min-height:76px;gap:56px}.brand{gap:10px;text-decoration:none;color:#142e34;font-size:24px;letter-spacing:-.05em}
+.brand svg{color:var(--green)}nav{gap:30px}nav a{padding:24px 0 21px;text-decoration:none;border-bottom:3px solid transparent;color:var(--sub)}
+nav [aria-current],nav a:hover{border-color:var(--green);color:var(--green)}
+.sample{margin-left:auto;font-size:14px;color:var(--sub)}.heading{margin:44px 0 28px}
+.product{font-size:17px;font-weight:680;color:var(--green)}
+h1{font-size:clamp(29px,3.6vw,44px);letter-spacing:-.06em;line-height:1.28;margin:6px 0 12px}
+h2{font-size:21px;line-height:1.35;letter-spacing:-.04em}
+p{color:var(--sub)}button,select{background:white;color:inherit;border:1px solid #c0cfca;border-radius:8px;min-height:48px;font:inherit;font-size:15px;font-weight:620;padding:0 16px;cursor:pointer;letter-spacing:-.02em}
+button:disabled{opacity:.46;cursor:default}button:enabled:hover{background:#ecf6f1}
+:focus-visible{outline:3px solid #2879ca;outline-offset:2px}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;min-width:0}
+.sim,.lookup{display:grid;grid-template-columns: .9fr 1.35fr;gap:22px}
+.sim .panel{padding:32px}
+.row,.inspect dl div{justify-content:space-between;gap:8px}.config h2{border-bottom:1px dashed #afbeba;padding-bottom:18px}
+.config>.row{margin-top:19px}.config .row span{font-size:14px;color:var(--sub)}#price{font-size:24px}
+.qty button{width:48px;padding:0;font-size:22px}.qty strong{min-width:60px;text-align:center}
+fieldset{border:none;border-top:1px dashed #afbeba;margin:26px 0 16px;padding:12px 0 0}
+legend{font-weight:660;padding-right:12px;font-size:14px}
+fieldset label{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px}
+input{width:18px;height:18px;accent-color:var(--green);margin:0}
+.primary,.text{width:100%}button.primary{background:var(--green);color:white;border:0;min-height:54px;font-size:17px}
+button.primary:enabled:hover{background:#004a40}.text{color:var(--green);border:none;margin-top:6px}
+.terminal{background:#103737;color:white;border-color:#103737}.terminal .row span{color:#a8d1c8}
+.counter,.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:28px 0;padding-block:24px;border-block:1px solid #40615f}
+.counter dt{color:#c0dad4}.counter dd{font-size:clamp(26px,3vw,40px);font-weight:640;letter-spacing:-.055em}
+.counter div:last-child dd,.terminal strong{color:#8ceccb}
+.terminal strong{font-size:24px}
+.terminal p{color:#e3f3ed;margin:6px 0 20px;max-width:35em}
+ol{padding:0;margin:0;list-style:none;counter-reset:event}
+li{color:#d4e8e4;line-height:1.95;counter-increment:event;font-size:15px}
+li:before{content:counter(event,decimal-leading-zero);margin-right:14px;color:#92c8bb;font-size:14px}
+.note{margin-top:40px}.note p{margin:10px 0 14px;max-width:830px}.muted,footer{font-size:14px;color:var(--sub)}.muted{margin:32px 0}footer.wrap{border-top:1px solid var(--line);padding:24px 0 32px}
+.filters{gap:12px;align-items:flex-end;flex-wrap:wrap}.filters label{font-size:14px;color:var(--sub)}
+.filters select{display:block;min-width:155px;margin-top:6px;color:#142e34}
+#example{margin-left:auto;color:var(--green)}.metrics{grid-template-columns:1.45fr 1fr 1fr 1fr;padding:24px 30px;border-color:var(--line);margin:22px 0}
+.metrics dt,.inspect dt{color:var(--sub);font-size:14px}.metrics dd{font-size:clamp(21px,2.3vw,30px);font-weight:650;letter-spacing:-.04em}#net{color:var(--green)}
+#hold,.inspect h3{color:#ac4a16}.lookup{grid-template-columns:1.6fr 1fr;align-items:start}.title,.paging{padding:16px 24px}.title select{font-size:14px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}
+th,td{border-block:1px solid #e4ece9;padding:0 16px}
+th{padding-block:9px;color:var(--sub);background:#f5f8f7;font-size:14px}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr:has([aria-pressed=true]){background:#e8f6f0}
+td button{padding:0;border:none;background:none;min-width:48px;color:var(--green);text-align:left}
+.inspect{position:sticky;top:20px;padding:28px}
+.inspect dl{border-block:1px dashed #afc3bb;margin:22px 0;padding:14px 0}.inspect dl div{padding:6px 0}.inspect dd{font-size:19px;font-weight:660}
+.inspect p{margin-top:7px}#back{display:none}
+@media(max-width:900px){.sim,.lookup{grid-template-columns:1fr}.sim .panel,.inspect{padding:24px}.metrics{grid-template-columns:1fr 1fr}.inspect{position:static}#back{display:block}.header{gap:30px}.heading{margin:26px 0 20px}.counter{margin:18px 0}.sim{gap:12px}}
+@media(max-width:640px){
+.header{justify-content:space-between;gap:10px;min-height:64px}.brand{font-size:20px;gap:6px}.brand svg{width:22px}
+nav{gap:16px}nav a{padding:19px 0 15px;font-size:14px}.sample{display:none}
+.sim .panel,.inspect{padding:20px}.config .row{margin-top:12px}.qty button{width:46px}.qty strong{min-width:44px}#price{font-size:20px}
+.filters{gap:8px}.filters label{flex:1}.filters select{min-width:0;width:100%;padding:0 7px;font-size:14px}#example{width:100%}
+.filters button,.title select,.paging button{padding:0 10px;font-size:14px}.metrics{padding:18px;gap:12px;grid-template-columns:1.2fr 1fr}
+.metrics dd{font-size:clamp(17px,4.6vw,22px)}.title,.paging{padding:14px}
+th,td{font-size:13px;padding-inline:5px}td button{font-size:13px}
+th:first-child,td:first-child{padding-left:12px}.counter{gap:6px}.counter dt{font-size:14px}
+h2{font-size:18px}fieldset label{min-height:48px}#events{font-size:14px}.heading p{font-size:15px}
+}
+@media(max-width:365px){.header{flex-wrap:wrap;gap:4px}.brand{font-size:17px}nav{gap:10px}nav a{font-size:13px}.metrics{padding:12px 10px;gap:8px}.counter dt{font-size:13px}.filters select,.filters button{font-size:13px}.title{padding:12px 9px}th,td,td button{font-size:12px}}
