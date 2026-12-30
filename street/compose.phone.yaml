@@ -1,0 +1,6 @@
+# -Phone 실행에서만 지정 사설 주소의 손님 커넥터를 추가한다. 직원용 4188은 루프백을 유지한다.
+services:
+  store:
+    ports: ["${PHONE_IP:?}:${PHONE_PORT:?}:4190"]
+    environment:
+      STREET_PHONE: http://${PHONE_IP:?}:${PHONE_PORT:?}

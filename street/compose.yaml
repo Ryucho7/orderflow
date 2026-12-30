@@ -1,0 +1,110 @@
+# 기존 앱과 완전히 분리된 로컬 상점가다. StoreFlow의 루프백 포트만 게시한다.
+x-db: &database
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+x-java: &java
+  image: eclipse-temurin:21-jre-alpine
+  labels:
+    # 실행 파일이 달라진 경우에만 애플리케이션을 다시 만든다. DB는 재생성하지 않는다.
+    local.street.build: "${STREET_RELEASE:-local}"
+  command: ["java","-Xms48m","-Xmx256m","-XX:ActiveProcessorCount=2","-Dfile.encoding=UTF-8","-jar","/app.jar"]
+  read_only: true
+  tmpfs: [/tmp]
+services:
+  line-db:
+    <<: *database
+    environment: {POSTGRES_DB: waiting, POSTGRES_USER: waiting, POSTGRES_PASSWORD: "${LINE_DB_KEY:?}"}
+    volumes: [line-data:/var/lib/postgresql/data]
+  store-db:
+    <<: *database
+    environment: {POSTGRES_DB: store, POSTGRES_USER: store, POSTGRES_PASSWORD: "${STORE_DB_KEY:?}"}
+    volumes: [store-data:/var/lib/postgresql/data]
+  order-db:
+    <<: *database
+    environment: {POSTGRES_DB: orderflow, POSTGRES_USER: orderflow, POSTGRES_PASSWORD: "${ORDER_DB_KEY:?}"}
+    volumes: [order-data:/var/lib/postgresql/data]
+  book-db:
+    <<: *database
+    environment: {POSTGRES_DB: settlement, POSTGRES_USER: settlement, POSTGRES_PASSWORD: "${BOOK_DB_KEY:?}"}
+    volumes: [book-data:/var/lib/postgresql/data]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--save","","--appendonly","no"]
+  waiting:
+    <<: *java
+    depends_on: {line-db: {condition: service_healthy}}
+    volumes: ["${STREET_RUN}/waitingflow.jar:/app.jar:ro"]
+    environment:
+      STREET_BIND: 0.0.0.0
+      STREET_DB: jdbc:postgresql://line-db:5432/waiting
+      STREET_PASSWORD: ${LINE_DB_KEY:?}
+      STREET_KEY: ${LINE_KEY:?}
+  orders:
+    <<: *java
+    depends_on: {order-db: {condition: service_healthy}, redis: {condition: service_started}}
+    volumes: ["${STREET_RUN}/orderflow.jar:/app.jar:ro"]
+    environment:
+      DB_URL: jdbc:postgresql://order-db:5432/orderflow
+      DB_PASSWORD: ${ORDER_DB_KEY:?}
+      DEMO_KEY: ${LEGACY_DEMO:?}
+      JWT_SECRET: ${LEGACY_JWT:?}
+      REDIS_HOST: redis
+      BIND_ADDRESS: 0.0.0.0
+      ORDERFLOW_WORKER_ENABLED: "false"
+      STREET_ENABLED: "true"
+      STREET_KEY: ${ORDER_KEY:?}
+      STREET_FEED_KEY: ${FEED_KEY:?}
+  settlement:
+    <<: *java
+    depends_on: {book-db: {condition: service_healthy}, orders: {condition: service_started}}
+    volumes: ["${STREET_RUN}/settlementflow.jar:/app.jar:ro"]
+    environment:
+      SF_BIND: 0.0.0.0
+      SF_JDBC: jdbc:postgresql://book-db:5432/settlement
+      SF_PASSWORD: ${BOOK_DB_KEY:?}
+      SF_AUTO: "false"
+      SF_ROWS: 100
+      STREET_ENABLED: "true"
+      STREET_KEY: ${BOOK_KEY:?}
+      STREET_FEED_KEY: ${FEED_KEY:?}
+      STREET_ORDERS: http://orders:8080
+  store:
+    <<: *java
+    # 내부망에만 연결하면 Docker Desktop이 루프백 포트를 게시하지 않는다.
+    networks: [default, front]
+    depends_on:
+      store-db: {condition: service_healthy}
+      waiting: {condition: service_started}
+      orders: {condition: service_started}
+      settlement: {condition: service_started}
+    volumes:
+      - "${STREET_RUN}/storeflow.jar:/app.jar:ro"
+      - "${STREET_RUN}/web:/web:ro"
+    ports: ["127.0.0.1:${STREET_PORT}:4188"]
+    environment:
+      STREET_BIND: 0.0.0.0
+      STREET_DB: jdbc:postgresql://store-db:5432/store
+      STREET_PASSWORD: ${STORE_DB_KEY:?}
+      STREET_WAIT_KEY: ${LINE_KEY:?}
+      STREET_ORDER_KEY: ${ORDER_KEY:?}
+      STREET_BOOK_KEY: ${BOOK_KEY:?}
+      STREET_WAITING: http://waiting:4189
+      STREET_ORDERS: http://orders:8080
+      STREET_SETTLEMENT: http://settlement:18160
+      STREET_ORIGIN: http://127.0.0.1:${STREET_PORT}
+      STREET_INTERNET: ${STREET_INTERNET:-false}
+      STREET_WEB: /web
+      SPRING_WEB_RESOURCES_STATIC_LOCATIONS: file:/web/static/
+volumes:
+  line-data:
+  store-data:
+  order-data:
+  book-data:
+networks:
+  front: {}
+  default:
+    internal: true

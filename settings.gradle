@@ -1,0 +1,10 @@
+// Android에서 앱 모듈을 등록하듯, 기존 주문 프로젝트에 독립 실행 앱 ledger를 연결한다.
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'orderflow'
+include 'ledger'

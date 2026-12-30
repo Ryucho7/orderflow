@@ -1,0 +1,16 @@
+# 별도 DB와 서버 사이의 인증 키는 실행 환경에서 주입한다.
+spring:
+  application.name: waitingflow
+  datasource:
+    url: ${STREET_DB}
+    username: waiting
+    password: ${STREET_PASSWORD}
+  jackson:
+    parser.strict-duplicate-detection: true
+    deserialization.fail-on-unknown-properties: true
+    deserialization.accept-float-as-int: false
+server:
+  address: ${STREET_BIND:127.0.0.1}
+  port: 4189
+  error.include-message: never
+  error.include-stacktrace: never

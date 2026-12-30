@@ -1,0 +1,5 @@
+// 상점가 실행에 쓰는 네 앱의 빌드를 기존 작업물 및 CI 출력과 분리한다.
+allprojects { p ->
+    // ArchUnit이 테스트를 제외할 수 있도록 build/classes/java/test 경로를 유지한다.
+    p.layout.buildDirectory.set(new File(System.getenv('STREET_BUILD'),p.name+'/build'))
+}
