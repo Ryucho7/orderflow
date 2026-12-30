@@ -64,7 +64,11 @@ node scripts/load.mjs</code></pre></div>
 <!-- 백엔드 1~14단계와 포트폴리오 로드맵 번호를 구분한다. -->
 <section id="aws"><h2>포트폴리오 배포 실습</h2>
 <a class="lesson" href="AWS_인프라_구축과_배포_실습.html"><span>07</span><div><b>AWS 인프라 구축과 배포</b><small>내 PC의 주문·정산 앱을 EC2로 옮기고, SSM을 통해 접속하는 과정을 살펴봅니다.</small></div><span aria-hidden="true">→</span></a>
-<a class="lesson" href="12-2_GitHub_Actions와_Spring_Boot_AWS_자동_배포.html"><span>12-2</span><div><b>GitHub Actions와 Spring Boot 자동 배포</b><small>테스트를 통과한 앱만 AWS에 올리고 실패 시 복구 과정을 따라갑니다.</small></div><span aria-hidden="true">→</span></a></section>
+<a class="lesson" href="12-2_GitHub_Actions와_Spring_Boot_AWS_자동_배포.html"><span>12-2</span><div><b>GitHub Actions와 Spring Boot 자동 배포</b><small>테스트를 통과한 앱만 AWS에 올리고 실패 시 복구 과정을 따라갑니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="12-3_실제_API_연결.html"><span>12-3</span><div><b>실제 API 연결</b><small>주문 버튼을 누르면 어떤 요청이 어디까지 가는지 따라갑니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="12-4_방문자_분리와_자동_삭제.html"><span>12-4</span><div><b>방문자 분리와 자동 삭제</b><small>주문 중복 방지와 방문자별 데이터 수명을 실제 SQL로 비교합니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="13_AWS_모니터링과_장애_대응.html"><span>13</span><div><b>AWS 모니터링과 장애 대응</b><small>CloudWatch 그래프와 경보를 읽고 서버 실패와 잘못된 입력을 구분합니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="13-1_무중단_전환과_복구.html"><span>13-1</span><div><b>무중단 전환과 복구</b><small>공개 요청을 후보 앱에 넘긴 뒤 기본 앱을 교체합니다.</small></div><span aria-hidden="true">→</span></a></section>
 <section id="part3"><h2>자주 묻는 질문</h2>
 <details><summary>Spring Boot인데 왜 pom.xml을 쓰나요?</summary><div>Spring Boot는 애플리케이션 프레임워크, Maven은 빌드 도구입니다. 1~13단계의 Maven POM은 비교용으로 보존했습니다. 14단계부터는 Gradle Wrapper로 주문과 집계 앱을 함께 검증합니다.</div></details>
 <details><summary>이전 코드와 비교하려면 어디를 볼까요?</summary><div>장마다 아래쪽의 변경 내역 링크에서 해당 단계의 Git 커밋을 확인합니다. 변경 내역 링크는 GitHub에서 열립니다. 본문과 예제, 실행 결과는 오프라인으로 읽을 수 있습니다.</div></details>

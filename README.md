@@ -6,7 +6,7 @@
 
 **[주문 재전송 체험하기](https://ryucho7.github.io/orderflow/#order)** · [정산 보류 내역 조회](https://ryucho7.github.io/orderflow/#sales) · [SettlementFlow 소스](https://github.com/Ryucho7/settlementflow)
 
-첫 응답이 사라진 뒤 같은 주문을 다시 보내 보세요. 전송 횟수와 POS에 저장된 건수를 비교할 수 있습니다. 브라우저에서만 동작하며 실제 주문이나 결제가 발생하지 않습니다.
+첫 응답이 사라진 뒤 같은 주문을 다시 보내 보세요. 전송 횟수와 POS에 저장된 건수를 비교할 수 있습니다. 공개 체험은 시드니의 별도 체험 장부에 수량과 임의 식별자를 저장합니다. 주문은 30분 뒤 만료되며 결제와 매장 전송은 없습니다.
 
 [포트폴리오](docs/OrderFlow_백엔드_포트폴리오.html) · [소스로 보는 면접 문답 27개](docs/OrderFlow_면접_질문과_답변.html) · [학습 목차](docs/주문으로_배우는_백엔드/학습_시작.html) · [실행과 API 가이드](docs/실행과_API_가이드.md)
 
@@ -89,6 +89,16 @@ OrderFlow와 [SettlementFlow](https://github.com/Ryucho7/settlementflow)를 별�
 [12-2단계 HTML](docs/주문으로_배우는_백엔드/12-2_GitHub_Actions와_Spring_Boot_AWS_자동_배포.html) · [테스트와 배포 조건](.github/workflows/verify.yml) · [EC2 교체 절차](infra/aws/deploy.sh)
 
 `feature/14-gradle`의 앱 코드와 빌드 설정을 변경해 푸시하면 테스트에 통과한 JAR만 배포합니다. OIDC 임시 권한과 전용 SSM 문서를 사용하며, 컨테이너 안에서 실행 중인 파일과 두 앱의 조회를 확인합니다. 실제 [주문 배포](https://github.com/Ryucho7/orderflow/actions/runs/52662855842)와 [정산 배포](https://github.com/Ryucho7/settlementflow/actions/runs/52662733401)를 확인했습니다. 단일 서버 교체 중에는 응답이 잠시 끊길 수 있습니다.
+
+### 공개 체험과 모니터링
+
+[12-3 실제 API](docs/주문으로_배우는_백엔드/12-3_실제_API_연결.html) · [12-4 방문자 분리](docs/주문으로_배우는_백엔드/12-4_방문자_분리와_자동_삭제.html) · [13 CloudWatch](docs/주문으로_배우는_백엔드/13_AWS_모니터링과_장애_대응.html) · [13-1 무중단 전환 실습](docs/주문으로_배우는_백엔드/13-1_무중단_전환과_복구.html)
+
+공개 API는 HTTP API Gateway와 VPC Lambda가 주문 생성·합계, 정산 집계·보류 내역만 중계합니다. 기존 주문 API의 인증 키는 브라우저에서 사용하지 않습니다. 대시보드는 요청, 응답 시간, Lambda, EC2 지표를 표시합니다. 경보는 콘솔에서 확인합니다.
+
+이후 [주문](https://github.com/Ryucho7/orderflow/actions/runs/52664996245)과 [정산](https://github.com/Ryucho7/settlementflow/actions/runs/52665099800) 배포에서는 같은 EC2에 후보를 먼저 띄우고 공개 체험 요청을 넘긴 뒤 기본 앱을 교체했습니다. 전환 구간 공개 조회 표본 72건이 모두 정상 응답했습니다. 서버 한 대 전체가 중단되는 장애는 이 구조로 감당할 수 없습니다.
+
+서버 구성 순서는 기존 7단계 서버와 12-2 배포 연결 → 체험 코드가 든 JAR 확인 → [별도 스키마](src/main/resources/playground.sql)와 [사설 중계](infra/aws/install-relay.sh) 설치 → [체험 스택](infra/aws/public_demo.py)과 [배포 문서](infra/aws/delivery.py) 검증입니다. 설치 스크립트는 12-2의 배포가 완료된 서버에서만 사용하며 서버에 설치한 문서 버전과 Git 버전을 대조합니다. API와 Lambda의 사용량, 로그 및 경보에 요금이 발생할 수 있습니다.
 
 ## 검증 범위와 한계
 
