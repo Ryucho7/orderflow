@@ -65,7 +65,7 @@ async function run(room,c,now,source,fresh){
   if(guest)yes(source===home&&[0,1].includes(c.shop)&&c.token===room.guests[c.shop],403);
   else yes(c.secret===room.secret&&room.relay===local.includes(source),403);
   if(room.relay)return relay(room,c,now);
-  yes(['guest','event','open','state','statement'].includes(c.op));
+  yes(['guest','event','open','state','statement','trace'].includes(c.op));
   if(guest){
     yes(['order','catalog','status'].includes(c.type));
     if(c.type!=='catalog')yes(key(c.id));
@@ -75,6 +75,14 @@ async function run(room,c,now,source,fresh){
   const input={db:fresh?null:room.db,op:c.op};
   if(guest)Object.assign(input,{shop:c.shop,type:c.type,id:c.id,items:c.items});
   if(c.op==='event')input.event=c.event;
+  // 브라우저가 보낸 이력은 받지 않는다. 해당 방에 저장된 주문과 방문의 기록만 재사용한다.
+  if(c.op==='trace'){
+    yes(key(c.id)&&[0,1].includes(c.shop));
+    const order=room.db.orders.find(o=>o.id===c.id&&o.shop===c.shop);
+    yes(order,404,'주문을 찾지 못했어요.');
+    input.shop=c.shop;input.id=c.id;
+    input.points=(room.points||[]).filter(p=>p.shop===c.shop&&(p.id===c.id||p.id===order.visit));
+  }
   // 동기 결과를 받지 못한 경우 기존 장부를 그대로 유지한다. JavaScript 주문 처리로 우회하지 않는다.
   const res=await spring.send(new InvokeCommand({FunctionName:process.env.SPRING_VERSION,
     InvocationType:'RequestResponse',Payload:Buffer.from(JSON.stringify(input))}));
@@ -84,9 +92,12 @@ async function run(room,c,now,source,fresh){
   yes(!data.status,503);
   if(data.db){
     yes(Number.isSafeInteger(data.db.revision)&&data.db.revision>=room.db.revision,503);
+    // 장부와 처리 기록을 동일한 조건부 쓰기로 저장한다. 충돌한 시도와 재전송의 흔적은 중복되지 않는다.
+    if(data.db.revision!==room.db.revision&&data.points?.length)
+      room.points=[...(room.points||[]),...data.points].slice(-1000);
     room.db=data.db;
   }
-  if(guest||c.op==='statement'){
+  if(guest||c.op==='statement'||c.op==='trace'){
     yes(data.reply&&(!(guest&&c.type==='order')||data.db),503);
     return data.reply;
   }

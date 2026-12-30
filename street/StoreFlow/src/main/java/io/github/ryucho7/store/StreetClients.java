@@ -42,6 +42,7 @@ class StreetClients implements StreetGateway {
     public JsonNode queue(){return call(waiting,"/queue",null);}
     public JsonNode tickets(){return call(orders,"/orders",null);}
     JsonNode statement(){return call(book,"/statement",null);}
+    JsonNode sale(int shop,String id){return call(book,"/sale?shop="+shop+"&id="+id,null).get("sale");}
     public JsonNode line(Map<String,Object> command){return call(waiting,"/queue",command);}
     public JsonNode order(Map<String,Object> command){return call(orders,"/orders",command);}
 }

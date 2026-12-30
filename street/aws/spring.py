@@ -44,6 +44,7 @@ def template(bucket,key,digest):
 def check(client,arn):
     """공개 경로를 전환하기 전에 실제 함수로 네 프로젝트의 원장과 정산을 검증한다."""
     state=None
+    points=[]
     def invoke(op,**fields):
         nonlocal state
         start=time.monotonic()
@@ -56,6 +57,7 @@ def check(client,arn):
         if op=='open':
             print('Spring 최초 확인 소요',round(time.monotonic()-start,2),'초')
         state=result.get('db',state)
+        points.extend(result.get('points',[]))
         return result
     invoke('open')
     visit='1'*32
@@ -73,6 +75,9 @@ def check(client,arn):
     for i in range(3):
         event('advance',order,step=i)
     event('leave')
+    trace=invoke('trace',shop=1,id=order,points=points)['reply']
+    if len(trace['points'])!=10 or trace['settlement']!='confirmed' or trace['sale']['net']!=15035:
+        raise RuntimeError('개발자 모드 처리 이력 확인 필요')
     if invoke('statement')['reply'][0]['net']!=15035 or state['queue'][0]['status']!='퇴장':
         raise RuntimeError('퇴장과 정산 확인 필요')
     print('비공개 Spring 버전',arn.split(':')[-1],'웨이팅, 테이블 주문, 중복 방지, 전달, 정산 검증 성공')

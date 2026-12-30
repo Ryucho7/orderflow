@@ -56,7 +56,7 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
     }
 
     /** 공개판의 기존 방당 100건 한도를 유지하고 같은 번호의 재확인은 허용한다. */
-    private Object apply(ShopService.Event e){
+    private Object apply(ShopService.Event e,Map<String,Object> output){
         String table=switch(Objects.toString(e.type(),"")){
             case "order" -> "street.receipt";
             case "wait" -> "visit";
@@ -65,7 +65,9 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
         if(table!=null&&db.queryForObject("select count(*) from "+table,Integer.class)>=100&&
             db.queryForObject("select count(*) from "+table+" where shop=? and id=?",Integer.class,e.shop(),e.id())==0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"체험 장부가 가득 찼어요.");
-        return store.apply(e);
+        var operation=store.tracked(e);
+        output.put("points",operation.points());
+        return operation.result();
     }
 
     /** 직원 명령과 손님 권한을 구분한다. 손님 응답에서 다른 주문은 제거한다. */
@@ -74,7 +76,17 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
         String op=r.path("op").asText();
         switch(op){
             case "open","state" -> {}
-            case "event" -> result.put("result",apply(json.convertValue(r.required("event"),ShopService.Event.class)));
+            case "event" -> result.put("result",apply(json.convertValue(r.required("event"),ShopService.Event.class),result));
+            case "trace" -> {
+                int shop=r.required("shop").asInt(-1);
+                String id=r.required("id").asText();
+                var points=Arrays.asList(json.convertValue(r.required("points"),ShopService.Point[].class));
+                return Map.of("reply",store.trace(shop,id,points,()->{
+                    var feed=json.convertValue(orders.feed(),StreetBook.Sale[].class);
+                    StreetBook.reconcile(db,tx,feed,()->{});
+                    return json.valueToTree(StreetBook.detail(db,shop,id).orElse(null));
+                }));
+            }
             case "guest" -> {
                 int shop=r.required("shop").asInt(-1);
                 if(shop<0||shop>1)throw new IllegalArgumentException();
@@ -83,7 +95,7 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
                 if(!id.matches("[a-f0-9]{32}"))throw new IllegalArgumentException();
                 if(type.equals("order")){
                     var items=Arrays.asList(json.convertValue(r.required("items"),Integer[].class));
-                    apply(new ShopService.Event("order",shop,id,"qr",null,null,items,null,null,null,null,null));
+                    apply(new ShopService.Event("order",shop,id,"qr",null,null,items,null,null,null,null,null),result);
                 }else if(!type.equals("status"))throw new IllegalArgumentException();
                 result.put("reply",store.guest(shop,id));
                 if(type.equals("status"))return result;

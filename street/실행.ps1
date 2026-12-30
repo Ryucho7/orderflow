@@ -55,7 +55,7 @@ if($WebOnly -or $SkipBuild){
 foreach($name in 'index.html','guest.html'){
     Copy-Item -LiteralPath "$ui/cafe-3d/$name" -Destination "$run/web/$name" -Force
 }
-foreach($name in 'cafe.css','street.css','three.js','qr.js','actors.js','shops.js','guest.js','cloud.js','scene.js','street.js','app.js','three-LICENSE.txt'){
+foreach($name in 'cafe.css','street.css','three.js','qr.js','actors.js','shops.js','guest.js','cloud.js','scene.js','street.js','trace.js','app.js','three-LICENSE.txt'){
     Copy-Item -LiteralPath "$ui/cafe-3d/$name" -Destination "$run/web/static/$name" -Force
 }
 foreach($name in 'PretendardVariable.woff2','Pretendard-OFL.txt'){

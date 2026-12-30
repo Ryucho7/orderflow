@@ -21,6 +21,7 @@ public class StoreApi extends OncePerRequestFilter {
     private final String origin;
     private final PhonePort phone;
     private final StreetUpdates updates;
+    private final Deque<ShopService.Point> points=new ArrayDeque<>();
     private final List<String> keys,links;
     private final String index,guest;
     public record Request(String type,String id,List<Integer> items){}
@@ -80,7 +81,7 @@ public class StoreApi extends OncePerRequestFilter {
     public Object guestOrder(@PathVariable String key,@RequestBody Request r){
         int shop=shop(key);
         if("order".equals(r.type())){
-            service.apply(new ShopService.Event("order",shop,r.id(),"qr",null,null,r.items(),null,null,null,null,null));
+            recordEvent(new ShopService.Event("order",shop,r.id(),"qr",null,null,r.items(),null,null,null,null,null));
             updates.changed();
         }
         else if(!"status".equals(r.type()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -95,12 +96,30 @@ public class StoreApi extends OncePerRequestFilter {
     /** 변경된 결과와 그 이후 읽은 최신 화면 상태를 구분해 보낸다. */
     @PostMapping(value="/street/v1/event",consumes=MediaType.APPLICATION_JSON_VALUE)
     public Object event(@RequestBody ShopService.Event command){
-        Object result=service.apply(command);updates.changed();
+        Object result=recordEvent(command);updates.changed();
         var data=state();data.put("result",result);return data;
     }
     /** 브라우저는 정산 앱의 주소나 서비스 키를 알 필요가 없다. */
     @GetMapping("/street/v1/statement")
     public Object statement(){return api.statement();}
+
+    /** 로컬 실행 중에 확인한 최근 기록만 남긴다. 주문 처리나 외부 호출 중에는 목록을 잠그지 않는다. */
+    private Object recordEvent(ShopService.Event command){
+        var operation=service.tracked(command);
+        synchronized(points){
+            points.addAll(operation.points());
+            while(points.size()>5000)points.removeFirst();
+        }
+        return operation.result();
+    }
+
+    /** 직원용 경로에서만 현재 주문과 연결된 방문의 확인 시각을 반환한다. */
+    @GetMapping("/street/v1/trace")
+    public ShopService.Timeline trace(@RequestParam int shop,@RequestParam String id){
+        List<ShopService.Point> snapshot;
+        synchronized(points){snapshot=List.copyOf(points);}
+        return service.trace(shop,id,snapshot,()->api.sale(shop,id));
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> problem(ResponseStatusException error){

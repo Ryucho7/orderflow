@@ -12,6 +12,7 @@ class PublicRoomTest {
     private final PublicHandler handler=new PublicHandler();
     private final String visit="a".repeat(32),order="b".repeat(32);
     private JsonNode state;
+    private final List<JsonNode> points=new ArrayList<>();
     private JsonNode call(String op,Object... fields)throws Exception{
         var body=new HashMap<String,Object>();
         body.put("op",op);body.put("db",state);
@@ -20,6 +21,7 @@ class PublicRoomTest {
         handler.handleRequest(new ByteArrayInputStream(json.writeValueAsBytes(body)),out);
         JsonNode result=json.readTree(out.toByteArray());
         if(result.has("db"))state=result.get("db");
+        result.path("points").forEach(points::add);
         return result;
     }
     private JsonNode event(String type,String id,Object... fields)throws Exception{
@@ -40,12 +42,21 @@ class PublicRoomTest {
         var fields=new Object[]{"seat",2,"visit",visit,"channel","table","items",List.of(1,0,0,0,1,0)};
         assertTrue(event("order",order,fields).at("/result/created").asBoolean());
         assertFalse(event("order",order,fields).at("/result/created").asBoolean());
+        // 대기·호출·착석과 판매·점유 확인·주문 접수는 각각 한 번만 기록한다.
+        var history=call("trace","shop",1,"id",order,"points",points).get("reply");
+        assertEquals("waiting",history.get("settlement").asText());
+        assertEquals(6,history.get("points").size());
+        assertTrue(history.get("sale").isNull());
         assertEquals(409,event("leave",visit).path("status").asInt());
         assertEquals(0,call("statement").get("reply").size());
         for(int i=0;i<3;i++)assertTrue(event("advance",order,"step",i).has("result"));
         assertEquals(15035,call("statement").at("/reply/0/net").asInt());
         assertEquals(1,call("statement").at("/reply/0/count").asInt());
         event("leave",visit);
+        var done=call("trace","shop",1,"id",order,"points",points).get("reply");
+        assertEquals(10,done.get("points").size());
+        assertEquals("confirmed",done.get("settlement").asText());
+        assertEquals(15035,done.at("/sale/net").asInt());
         assertEquals("퇴장",state.at("/queue/0/status").asText());
         assertEquals(1,state.get("orders").size());
         var first=state;

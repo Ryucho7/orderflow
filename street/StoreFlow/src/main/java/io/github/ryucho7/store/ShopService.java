@@ -1,6 +1,7 @@
 package io.github.ryucho7.store;
 
 import java.util.*;
+import java.util.function.Supplier;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,6 +22,31 @@ public class ShopService {
                         List<Integer> items,Boolean auto,Integer people,Integer step,Integer slot,Boolean enabled){}
     public record State(JsonNode orders,JsonNode queue,List<Integer> serial,List<Integer> seq,
                         List<Boolean> auto,long revision,List<Shop> shops){}
+    /** 원문 요청, 직원 키, 메뉴 정보 없이 확인한 처리 지점만 기록한다. */
+    public record Point(int shop,String id,String action,long at){}
+    public record Operation(Object result,List<Point> points){}
+    public record Timeline(List<Point> points,String settlement,Object sale){}
+
+    /** 주문과 연결된 방문만 골라낸다. 정산 서비스가 응답하지 않아도 기존 처리 이력은 보존한다. */
+    public Timeline trace(int shop,String id,List<Point> points,Supplier<JsonNode> lookup){
+        valid((shop==0||shop==1)&&id!=null&&id.matches("[a-f0-9]{32}"));
+        var row=find(api.tickets().get("orders"),shop,id);
+        if(row==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        String visit=row.path("visit").asText();
+        var history=points.stream().filter(p->p.shop()==shop&&
+            (Set.of("wait","call","seat","leave").contains(p.action())?
+                p.id().equals(visit):p.id().equals(id))).sorted(Comparator.comparingLong(Point::at)).toList();
+        boolean delivered=row.get("auto").asBoolean()?System.currentTimeMillis()>=row.get("at").asLong()+11300:
+            row.get("step").asInt()==3;
+        if(!delivered)return new Timeline(history,"waiting",null);
+        try{
+            JsonNode sale=lookup.get();
+            if(sale==null||sale.isNull())return new Timeline(history,"pending",null);
+            boolean match=sale.path("shop").asInt(-1)==shop&&sale.path("number").asInt()==row.get("number").asInt()
+                &&sale.path("gross").asInt()==row.get("sum").asInt();
+            return match?new Timeline(history,"confirmed",sale):new Timeline(history,"unverified",null);
+        }catch(ResponseStatusException ex){return new Timeline(history,"unverified",null);}
+    }
 
     /** 브라우저의 기존 여섯 수량 칸에 메뉴를 순서대로 연결한다. 설정이 빠지면 접수를 중단한다. */
     public Shop shop(int index){
@@ -58,7 +84,7 @@ public class ShopService {
     }
 
     /** 방문 번호·매장 조합을 검증한다. 퇴장 뒤 같은 테이블에 다른 손님이 앉아도 이전 요청을 섞지 않는다. */
-    private Object accept(Event e,Shop shop){
+    private Object accept(Event e,Shop shop,List<Point> points){
         valid(e.channel()!=null&&Set.of("counter","kiosk","table","qr","pos").contains(e.channel()));
         valid(e.items()!=null&&e.items().size()==6);
         int count=0;
@@ -72,9 +98,11 @@ public class ShopService {
         if(find(api.tickets().get("orders"),e.shop(),e.id())==null){
             require(shop.accepting(),"지금은 신규 주문을 받지 않아요.");
             for(var item:shop.menu())require(item.available()||e.items().get(item.slot())==0,"품절된 메뉴가 있어요.");
+            points.add(new Point(e.shop(),e.id(),"menu",System.currentTimeMillis()));
             if(table){
                 var v=find(api.queue().get("queue"),e.shop(),visit);
                 require(v!=null&&v.get("seat").asInt()==seat&&v.get("status").asText().equals("이용 중"),"테이블 이용이 끝났어요.");
+                points.add(new Point(e.shop(),e.id(),"occupied",System.currentTimeMillis()));
             }
         }
         return api.order(Map.of("type","order","shop",e.shop(),"id",e.id(),"channel",e.channel(),
@@ -84,13 +112,29 @@ public class ShopService {
     /** 매장 행 잠금으로 영업 설정과 신규 접수의 순서를 결정한다. 외부 서비스 커밋은 해당 서비스가 소유한다. */
     @Transactional(timeout=12)
     public Object apply(Event e){
+        return execute(e,new ArrayList<>());
+    }
+
+    /** 커밋한 신규 요청과 진행 전이만 내보낸다. 중복 재조회가 새 처리처럼 보이지 않도록 한다. */
+    @Transactional(timeout=12)
+    public Operation tracked(Event e){
+        var points=new ArrayList<Point>();
+        Object result=execute(e,points);
+        if(result instanceof JsonNode value&&value.path("created").asBoolean()&&!"cancel".equals(e.type())){
+            String action="advance".equals(e.type())?"step"+(e.step()+1):e.type();
+            points.add(new Point(e.shop(),e.id(),action,System.currentTimeMillis()));
+        }else points.clear();
+        return new Operation(result,points);
+    }
+
+    private Object execute(Event e,List<Point> points){
         valid(e.shop()!=null&&(e.shop()==0||e.shop()==1)&&e.id()!=null&&e.id().matches("[a-f0-9]{32}")&&e.type()!=null);
         int shop=e.shop();
         db.queryForObject("select id from shop where id=? for update",Integer.class,shop);
         var cmd=new HashMap<String,Object>();
         cmd.put("type",e.type());cmd.put("shop",shop);cmd.put("id",e.id());
         switch(e.type()){
-            case "order": return accept(e,shop(shop));
+            case "order": return accept(e,shop(shop),points);
             case "advance":
                 valid(e.step()!=null);cmd.put("step",e.step());return api.order(cmd);
             case "mode":

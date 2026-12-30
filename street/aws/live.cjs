@@ -42,6 +42,13 @@ async function post(c,status=200){
   assert.equal(db.orders.length,1);
   assert.equal(db.orders[0].sum,15500);
   const [line]=await statement();
+  // QR 토큰만으로 직원 이력을 조회할 수 없고 임의로 보낸 기록은 무시한다.
+  await post({...guest,op:'trace',id:ticket},403);
+  const trace=await post({...a,op:'trace',id:ticket,shop:1,points:[{action:'fake'}]});
+  assert.deepEqual(trace.points.map(p=>p.action),['wait','call','seat','menu','occupied','order','step1','step2','step3','leave']);
+  assert.equal(trace.settlement,'confirmed');
+  assert.equal(trace.sale.net,15035);
+  await post({...b,op:'trace',id:ticket,shop:1},404);
   assert.equal(line.fee,465);assert.equal(line.net,15035);
   assert.deepEqual(await statement(),[line]);
   const other=(await post({...b,op:'state'})).db;
