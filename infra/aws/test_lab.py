@@ -55,6 +55,21 @@ class GuardTests(unittest.TestCase):
             lab.create(cfn, lab.TEMPLATE)
         self.assertEqual(cfn.get_waiter.return_value.wait.call_args.kwargs["StackName"], "first-stack")
 
+    def test_upload_never_overwrites(self):
+        # 객체가 이미 보인다면 업로드를 시작하지 않는다. 완료 시점에도 중복 생성을 차단한다.
+        session = MagicMock()
+        s3 = session.client.return_value
+        values = {"Digest": lab.sha(lab.TEMPLATE), "Bucket": "demo"}
+        with self.assertRaises(ValueError):
+            lab.upload(session, values, lab.TEMPLATE)
+        s3.create_multipart_upload.assert_not_called()
+        s3.head_object.side_effect = ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        s3.create_multipart_upload.return_value = {"UploadId": "demo"}
+        s3.upload_part.return_value = {"ETag": "a"}
+        with patch("builtins.print"):
+            lab.upload(session, values, lab.TEMPLATE)
+        self.assertEqual(s3.complete_multipart_upload.call_args.kwargs["IfNoneMatch"], "*")
+
     @patch("lab.personal_session")
     @patch("lab.client")
     def test_create_never_replaces_existing(self, client, session):

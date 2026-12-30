@@ -1,5 +1,6 @@
 """개인 계정 시드니 리전의 전용 실습 스택 한 개만 관리한다."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -79,13 +80,44 @@ def outputs(stack):
 
 
 def upload(session, values, bundle):
-    """이미 지정된 해시와 일치하는 파일만 최초 한 번 올린다."""
+    """긴 전송은 8MiB 단위로 분할하고, 완료 시 한 번만 객체로 공개한다."""
     if sha(bundle) != values["Digest"]:
         raise ValueError("스택에 지정된 패키지와 해시가 다릅니다.")
-    s3 = client(session, "s3")
-    with bundle.open("rb") as src:
-        s3.put_object(Bucket=values["Bucket"], Key="release.tar", Body=src, IfNoneMatch="*",
-                      ServerSideEncryption="AES256")
+    s3 = session.client("s3", config=Config(ignore_configured_endpoint_urls=True, max_pool_connections=16))
+    target = {"Bucket": values["Bucket"], "Key": "release.tar"}
+    # HEAD로 같은 키를 먼저 확인한다. 조회 권한 오류는 파일 부재로 간주하지 않는다.
+    try:
+        s3.head_object(**target)
+    except ClientError as err:
+        if err.response["Error"]["Code"] not in ("404", "NoSuchKey"):
+            raise
+    else:
+        raise ValueError("기존 배포 파일이 있습니다. 상태부터 확인하세요.")
+    size = 8 * 1024 * 1024
+    count = (bundle.stat().st_size + size - 1) // size
+    transfer = s3.create_multipart_upload(**target, ServerSideEncryption="AES256")
+    request = {**target, "UploadId": transfer["UploadId"]}
+
+    def send(index):
+        # 스레드가 같은 파일 커서를 공유하지 않게 각 구간을 독립적으로 읽는다.
+        with bundle.open("rb") as src:
+            src.seek(index * size)
+            data = src.read(size)
+        response = s3.upload_part(**request, PartNumber=index + 1, Body=data)
+        return {"ETag": response["ETag"], "PartNumber": index + 1}
+
+    parts = []
+    try:
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for part in pool.map(send, range(count)):
+                parts.append(part)
+                if len(parts) % 8 == 0 or len(parts) == count:
+                    print("S3 전송 구간", len(parts), "/", count, flush=True)
+    except Exception:
+        s3.abort_multipart_upload(**request)
+        raise
+    # 완료 응답이 소실되면 버킷부터 확인한다. 기존 객체를 교체하는 요청은 허용하지 않는다.
+    s3.complete_multipart_upload(**request, MultipartUpload={"Parts": parts}, IfNoneMatch="*")
     print("비공개 버킷 업로드 완료. EC2에서 해시 확인과 컨테이너 시작을 기다립니다.", flush=True)
 
 
