@@ -45,6 +45,18 @@ class PublicDemoTest(unittest.TestCase):
         self.assertNotIn("CidrIp",resources["RelayIngress"]["Properties"])
         self.assertEqual(resources["Live"]["Properties"]["RouteSettings"][public_demo.ROUTES[0]]["ThrottlingRateLimit"],1)
         self.assertEqual(len(public_demo.ROUTES),4)
+        # 장애와 정상 복귀 모두 같은 주제로 보내되 구독자 주소는 템플릿에 남기지 않는다.
+        alarms={k:v["Properties"] for k,v in resources.items() if v["Type"]=="AWS::CloudWatch::Alarm"}
+        self.assertEqual(set(alarms),{"ServerErrors","ClientBurst","LambdaErrors","HostHealth"})
+        for alarm in alarms.values():
+            self.assertEqual(alarm["AlarmActions"],[{"Ref":"Alerts"}])
+            self.assertEqual(alarm["OKActions"],alarm["AlarmActions"])
+        self.assertNotIn("Subscription",resources["Alerts"]["Properties"])
+        rule=resources["AlertsPolicy"]["Properties"]["PolicyDocument"]["Statement"][0]
+        self.assertEqual(rule["Principal"],{"Service":"cloudwatch.amazonaws.com"})
+        self.assertEqual(rule["Condition"]["StringEquals"]["aws:SourceAccount"],{"Ref":"AWS::AccountId"})
+        self.assertCountEqual(rule["Condition"]["ArnEquals"]["aws:SourceArn"],
+                              [{"Fn::GetAtt":[key,"Arn"]} for key in alarms])
 
 
 if __name__=="__main__":

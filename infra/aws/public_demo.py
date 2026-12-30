@@ -54,15 +54,27 @@ def template(vm):
         RouteSettings={ROUTES[0]:{"ThrottlingBurstLimit":3,"ThrottlingRateLimit":1}})
     # 경로별 한도는 실제 경로가 만들어진 이후에만 지정할 수 있다.
     resources["Live"]["DependsOn"] = ["Route"+str(i) for i in range(len(ROUTES))] + ["Logs","Invoke"]
-    # CloudWatch의 기본 지표만 쓴다. 경보는 콘솔에 표시하고 외부 메시지는 발송하지 않는다.
+    # 구독 주소는 템플릿에 넣지 않는다. 콘솔 또는 로컬 CLI에서 별도로 본인 확인한다.
+    topic=add("Alerts","SNS::Topic",DisplayName="Flow Lab")
+    alarm_ids=[]
     def alarm(key,space,metric,dim,value,period=60,threshold=1):
+        alarm_ids.append(key)
         add(key,"CloudWatch::Alarm",Namespace="AWS/"+space,MetricName=metric,
+            AlarmActions=[topic],OKActions=[topic],
             Dimensions=[dict(Name=dim,Value=value)],Period=period,Statistic="Sum",EvaluationPeriods=1,
             ComparisonOperator="GreaterThanOrEqualToThreshold",Threshold=threshold,TreatMissingData="notBreaching")
     alarm("ServerErrors","ApiGateway","5xx","ApiId",api)
     alarm("ClientBurst","ApiGateway","4xx","ApiId",api,threshold=15)
     alarm("LambdaErrors","Lambda","Errors","FunctionName",function)
     alarm("HostHealth","EC2","StatusCheckFailed","InstanceId",vm["InstanceId"])
+    # 같은 계정의 지정된 경보 네 개에만 이 주제의 서비스 간 발행을 허용한다.
+    add("AlertsPolicy","SNS::TopicPolicy",Topics=[topic],PolicyDocument={
+        "Version":"2012-10-17","Statement":[{
+            "Effect":"Allow","Principal":{"Service":"cloudwatch.amazonaws.com"},
+            "Action":"sns:Publish","Resource":topic,
+            "Condition":{"StringEquals":{"aws:SourceAccount":{"Ref":"AWS::AccountId"}},
+                         "ArnEquals":{"aws:SourceArn":[arn(key) for key in alarm_ids]}}
+        }]})
     graphs=[]
     for i,(title,space,metrics,dim,val,stat) in enumerate([
         ("체험 요청과 오류","ApiGateway",["Count","4xx","5xx"],"ApiId","${Public}","Sum"),
@@ -84,7 +96,8 @@ def main():
     s=lab.personal_session(args.suffix)
     parent,vm=settings(s)
     cfn=lab.client(s,"cloudformation")
-    body=json.dumps(template(vm),ensure_ascii=False)
+    # 템플릿 전송 과정에서 한글 위젯 제목이 물음표로 바뀌지 않도록 이스케이프한다.
+    body=json.dumps(template(vm),ensure_ascii=True)
     cfn.validate_template(TemplateBody=body)
     if args.create:
         cfn.create_stack(StackName=NAME,TemplateBody=body,Capabilities=["CAPABILITY_IAM"],
