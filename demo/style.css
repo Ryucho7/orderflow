@@ -128,3 +128,27 @@ td button{padding:0;border:none;background:none;min-width:48px;color:var(--green
 .live{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:0 0 20px;background:#e1eee4;color:#17493e;padding:10px 16px;border-radius:16px;font-weight:640}
 .live button{flex:none;font-size:15px}
 @media(max-width:640px){.live{font-size:15px;padding:10px 12px;gap:8px}.live button{padding:0 10px;font-size:14px}.heading{padding-bottom:16px}}
+
+/* 내 주문의 정산표와 주문별 조작을 분리해 작은 화면에서도 금액을 비교할 수 있게 한다. */
+#check-book:not([hidden]){display:flex;min-height:48px;align-items:center;justify-content:center;background:#ffdf8a;color:var(--ink);border-radius:12px;margin-top:10px;text-decoration:none}
+.book-grid{display:grid;grid-template-columns: minmax(0, 0.85fr) minmax(0,1.3fr);align-items:start;gap:40px;font-variant-numeric:tabular-nums}
+.tally{padding:28px 30px;color:white;background:var(--ink);border-radius:22px}
+.tally select{width:100%;margin:8px 0 16px;color:var(--ink);background:var(--cream)}
+.tally dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;flex-wrap:wrap}
+.tally dd{font-weight:700}.tally .tally-total{margin-top:12px;padding-top:18px;border-top:1px dashed #a3bbb4;color:#ffdf8a}
+.tally-total dd{font-size:28px}.tally p{margin-top:16px;color:#ffdf8a}
+.tickets h2{margin:6px 0 16px}.tickets article{border-top:1px solid #bccfc5;padding:18px 0}
+.tickets h3,.tickets b{font-size:20px}.tickets p,.tickets strong{display:block;margin-top:6px;color:var(--sub);font-size:16px}
+.ticket-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.ticket-actions .seal,.ticket-actions .seal:enabled:hover{background:var(--green);color:white}
+.ticket-actions button{min-height:48px}.book-grid .row{flex-wrap:wrap}
+#book-empty{padding:32px;text-align:center}#book-empty p{margin:16px auto 24px}
+#book-panel .muted{margin:18px 0}
+@media(max-width:850px){.book-grid{grid-template-columns:1fr;gap:22px}.tally,#book-empty{padding:20px}}
+@media(max-width:640px){nav .home{display:none}.ticket-actions button{padding:0 12px;font-size:15px}.tally-total dd{font-size:24px}}
+@media(max-width:375px){header.bar{flex-wrap:wrap;justify-content:center;padding-top:12px}header nav{width:100%;justify-content:space-between}}
+
+/* 정산 · 수수료 · 환불 비율은 주문 원금 기준이다. */
+.split-rail{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#fc9a7e;margin-top:24px}
+#net-bar{background:#ffdf8a}#fee-bar{background:#fff}
+.tally .portions{font-size:14px;color:white;margin-top:10px}

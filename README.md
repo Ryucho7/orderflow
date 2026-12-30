@@ -6,6 +6,8 @@
 
 **[주문 재전송 체험하기](https://ryucho7.github.io/orderflow/#order)** · [정산 보류 내역 조회](https://ryucho7.github.io/orderflow/#sales) · [SettlementFlow 소스](https://github.com/Ryucho7/settlementflow)
 
+[커피 두 잔을 주문](https://ryucho7.github.io/orderflow/#order)한 다음 같은 화면에서 **내 정산**을 누르세요. 수수료 3%를 뺀 6,790원을 마감하고 한 잔을 환불하면 재정산에서 차액 −3,395원을 확인할 수 있습니다. 방문별 30분 장부와 1월 마감본은 분리했습니다. [연동 소스](https://github.com/Ryucho7/settlementflow/tree/main/src/main/java/io/github/ryucho7/settlement)
+
 첫 응답이 사라진 뒤 같은 주문을 다시 보내 보세요. 전송 횟수와 POS에 저장된 건수를 비교할 수 있습니다. 공개 체험은 서버의 별도 장부에 임시 주문을 기록합니다. 30분 후 만료되며 실주문·결제는 없습니다. 로컬 HTML은 오프라인 예시입니다.
 
 [포트폴리오](docs/OrderFlow_백엔드_포트폴리오.html) · [소스로 보는 면접 문답 27개](docs/OrderFlow_면접_질문과_답변.html) · [학습 목차](docs/주문으로_배우는_백엔드/학습_시작.html) · [실행과 API 가이드](docs/실행과_API_가이드.md)

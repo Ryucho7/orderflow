@@ -9,7 +9,7 @@
 <meta name="description" content="카페 손님으로 주문을 다시 보내 보고, 사장님으로 하루 장부를 맞춰 보세요. 실제 결제 없이 사용할 수 있는 체험입니다.">
 <script src="sample.js" defer></script><script src="app.js" defer></script></head>
 <body>
-<header class="wrap bar"><a class="brand" href="https://ryucho7.github.io/"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><path fill="#f7ac50" stroke="#193c36" stroke-width="2.6" stroke-linejoin="round" d="M3 18 4 4l10 6q6-2 12 0L36 4l1 14q4 18-17 18T3 18Z"/><path d="M12 20v2m16-2v2m-12 5q3 2 4-1 1 3 4 1" fill="none" stroke="#193c36" stroke-linecap="round" stroke-width="2.6"/></svg>Ryucho7</a><nav aria-label="체험 선택"><a href="#order">커피 주문</a><a href="#sales">매장 정산</a><a class="home" href="https://ryucho7.github.io/">홈으로</a></nav></header>
+<header class="wrap bar"><a class="brand" href="https://ryucho7.github.io/"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><path fill="#f7ac50" stroke="#193c36" stroke-width="2.6" stroke-linejoin="round" d="M3 18 4 4l10 6q6-2 12 0L36 4l1 14q4 18-17 18T3 18Z"/><path d="M12 20v2m16-2v2m-12 5q3 2 4-1 1 3 4 1" fill="none" stroke="#193c36" stroke-linecap="round" stroke-width="2.6"/></svg>Ryucho7</a><nav aria-label="체험 선택"><a href="#order">커피 주문</a><a href="#book">내 정산</a><a href="#sales">1월 장부</a><a class="home" href="https://ryucho7.github.io/">홈으로</a></nav></header>
 <main class="wrap">
 <noscript>이 체험을 하려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
 <!-- 한 주문을 처음 보낸 결과와 같은 번호로 다시 보낸 결과를 함께 표시한다. -->
@@ -29,6 +29,7 @@
 <label><input name="mode" type="radio" value="loss" checked>확인 알림이 안 오는 날</label>
 <label><input name="mode" type="radio" value="ok">바로 확인되는 날</label></fieldset>
 <button class="primary" id="send">주문 보내기</button>
+<a href="#book" id="check-book" hidden>내 정산 확인하기 →</a>
 <button id="reset" class="text">처음부터 다시 하기</button>
 </div>
 <div class="panel terminal">
@@ -53,12 +54,41 @@
 <details class="more"><summary>어떻게 한 번만 접수될까요?</summary>
 <p>이 가게는 같은 주문 번호를 한 번만 저장해요. 공개 체험은 수량과 임의 번호만 서버에 보내고, 알림이 오지 않는 상황을 화면에서 연출해요. 새로고침하면 새 방문으로 시작해요. 실제 가게에서도 이렇게 처리하는지는 다를 수 있어요. 접수가 불확실하면 매장에 먼저 확인하세요.</p>
 <ol id="events" aria-label="처리 순서"></ol><a href="https://ryucho7.github.io/#order-tech">개발 이야기 · 중복 방지와 재전송</a></details>
-<a class="next" href="#sales">사장님으로 장부 맞춰 보기</a>
+<a class="next" href="#book">내 주문 정산하기</a>
+</section>
+<!-- 체험 주문과 과거 1월 자료는 다른 장부다. 실제 서버 조회가 성공한 뒤에만 거래 내역을 연다. -->
+<section id="book-panel" hidden>
+<div class="heading"><h1>내가 주문한 커피, 얼마가 남을까요?</h1>
+<p>이 페이지에서 보낸 주문만 보여요. 한 잔을 환불하고 정산액이 얼마나 달라지는지 확인해 보세요.</p></div>
+<div class="live"><span id="book-status" role="status"></span><button id="book-refresh">다시 조회</button></div>
+<div id="book-empty" class="panel" hidden><h2>첫 주문을 기다리고 있어요</h2>
+<p>커피 두 잔을 주문하면 7,000원에서 수수료 210원을 뺀 6,790원이 여기 표시돼요.</p>
+<a class="ts-button" href="#order">커피 주문하러 가기</a></div>
+<div id="book-data" hidden>
+<div class="book-grid">
+<div class="tally"><label for="period">정산 기간</label><select id="period"></select>
+<dl><div><dt>주문 금액 <span id="book-count"></span></dt><dd id="book-gross"></dd></div>
+<div><dt>취소·환불</dt><dd id="book-refund"></dd></div>
+<div><dt>체험 수수료 3%</dt><dd id="book-fee"></dd></div>
+<div class="tally-total"><dt>예상 정산액</dt><dd id="book-net"></dd></div>
+<div><dt>마감한 금액</dt><dd id="book-closed"></dd></div></dl>
+<p id="book-diff"></p>
+<!-- 원금이 어떻게 나뉘는지 비율과 숫자를 함께 제공한다. -->
+<div class="split-rail" aria-hidden="true"><span id="net-bar"></span><span id="fee-bar"></span></div>
+<p class="portions" id="portions"></p>
+</div>
+<div class="tickets"><h2>주문별 정산</h2><div id="book-rows"></div></div>
+</div>
+<p class="muted">한국시간 기준으로 최근 30분 동안 남아 있는 주문만 일별·월별로 합쳐요. 새로고침하면 새 방문이 시작돼요. 실제 결제나 입금은 없어요.</p>
+</div>
+<details class="more"><summary>마감과 재정산은 어떻게 다를까요?</summary>
+<p>마감은 지금 받을 금액을 기록하는 일이에요. 마감한 뒤 환불하면 이전 금액이 남아 있어요. ‘재정산’을 누르면 차이만 기록하고 마감액을 고쳐요. 지난 영업일의 유효한 주문은 자동 마감해요.</p></details>
+<a class="next" href="#sales">가상 매장 3곳의 1월 장부 살펴보기</a>
 </section>
 <!-- 매장·영업일은 전체 요약까지, 보류 사유는 아래 목록에만 적용한다. -->
 <section id="sales-panel" hidden>
-<div class="heading sales-head"><div><h1>오늘 장부가 맞을까요?</h1>
-<p>가상 매장의 주문서와 카드 기록을 비교해요. 아래에서 주문 번호를 눌러 확인해 보세요.</p></div>
+<div class="heading sales-head"><div><h1>1월 장부가 맞을까요?</h1>
+<p>가상 매장의 주문서와 카드 기록을 비교해요. 방금 주문한 커피는 <a href="#book">내 정산</a>에서 확인하세요.</p></div>
 <svg viewBox="-130 -104 280 212" width="144" height="110" aria-hidden="true">
 <path d="M-118 65H125V89H-118Z" fill="#ffcb69" stroke="#263d37" stroke-width="4" />
 <!-- 앞발과 눈은 주문 상태를 알려 주는 그림의 일부다. -->

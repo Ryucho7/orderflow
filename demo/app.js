@@ -7,6 +7,7 @@ let cups=2,attempts=0,ack=false;
 const pos=new Set();
 const options=document.querySelectorAll('[name=mode]');
 function receipt(){
+    byId('check-book').hidden=!online||(!pos.size&&!uncertain);
     const short=orderId.slice(0,6).toUpperCase();
     show('ticket','주문 번호 '+short);show('storeTicket',short);
     show('cups',cups+'잔');
@@ -47,7 +48,7 @@ async function read(path,init={}){
 }
 function summary(data){
     if(!Number.isInteger(data.orders)||!Number.isInteger(data.amount))throw new Error('합계 확인 필요');
-    show('session','이 페이지의 최근 30분  ·  '+data.orders+'건  ·  '+won(data.amount));
+    show('session','이 페이지의 최근 30분 주문 원금  ·  '+data.orders+'건  ·  '+won(data.amount));
 }
 async function refresh(){
     if(!online||pending)return;
@@ -94,6 +95,7 @@ byId('send').onclick=async()=>{
         byId('reset').disabled=false;
         receipt();
     }
+    if(location.hash==="#book")loadBook();
     if(uncertain){
         show('result','접수 확인 중');
         show('explain',problem);
@@ -241,15 +243,128 @@ function lookup(){
 byId('reload').onclick=()=>{reportCache.clear();lookup()};
 byId('reload').hidden=!online;
 
+// 체험 장부는 과거 마감본 캐시를 사용하지 않는다. 확인 전에는 이전 숫자를 숨긴다.
+let book=null, busy=false, expiryTimer;
+const visitHeaders=()=>({'X-Visit':visit,'Content-Type':'application/json'});
+const signed=n=>n>0?'+'+won(n):won(n);
+const receiptTime=ms=>new Date(ms).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false});
+function bookNode(tag,text){
+    const e=document.createElement(tag);
+    e.textContent=text;
+    return e;
+}
+function ticketButton(label,fn){
+    const b=bookNode('button',label);
+    b.onclick=fn;
+    return b;
+}
+// 영업일과 월은 서로 같은 주문을 포함하므로 서버가 계산한 한 기간만 선택한다.
+function drawBook(){
+    const period=book.periods.find(r=>r.period===byId('period').value);
+    if(!period)return;
+    show('book-count','· '+period.orders+'건');
+    for(const key of ['gross','net','closed','refund','fee']){
+        show('book-'+key,won(['refund','fee'].includes(key)?-period[key]:period[key]));
+    }
+    const pct=n=>(100*n/period.gross).toFixed(1)+'%';
+    byId('net-bar').style.width=pct(period.net);
+    byId('fee-bar').style.width=pct(period.fee);
+    show('portions','정산 '+pct(period.net)+' · 수수료 '+pct(period.fee)+' · 환불 '+pct(period.refund));
+    const gap=period.net-period.closed;
+    const rows=book.entries.filter(r=>r.day.startsWith(period.period));
+    const open=rows.some(r=>!r.version||r.closed!==r.net);
+    show('book-diff',open?'마감에 반영할 차액 '+signed(gap):'모든 주문의 마감액이 맞아요.');
+    const list=byId('book-rows');
+    list.replaceChildren();
+    for(const r of rows){
+        const block=document.createElement('article');
+        const left=r.cups-r.refunded, changed=r.version&&r.net!==r.closed;
+        const mark=r.version?'마감 '+r.version+'차'+(changed?' · 재정산 필요':' 완료'):'마감 전';
+        const top=bookNode('div','');
+        top.className='row';
+        top.append(bookNode('h3','아메리카노 '+r.cups+'잔'),bookNode('b',won(r.net)));
+        block.append(top,bookNode('p','#'+r.id.slice(0,6).toUpperCase()+' · '+receiptTime(r.expires-1800000)+' 주문 · '+mark));
+        block.append(bookNode('p',won(r.gross)+' − 환불 '+won(r.refunded*3500)+' − 수수료 '+won(r.fee)));
+        if(r.version)block.append(bookNode('p','마감액 '+won(r.closed)+' · 최근 반영 '+signed(r.delta)));
+        if(!left)block.append(bookNode('strong','전액 취소'));
+        const actions=bookNode('div','');
+        actions.className='ticket-actions';
+        if(!r.version||changed){
+            const button=ticketButton(changed?'재정산':'마감하기',()=>loadBook('statement',{id:r.id,refunded:r.refunded}));
+            button.className='seal';
+            actions.append(button);
+        }
+        // 환불 후의 총 잔 수로 요청한다. 응답이 끊겨도 다음 번호나 추가 차감을 만들지 않는다.
+        if(left>1)actions.append(ticketButton('한 잔 환불',()=>loadBook('refund',{id:r.id,cups:r.refunded+1})));
+        if(left)actions.append(ticketButton(r.refunded?'남은 잔 취소':'전액 취소',()=>loadBook('refund',{id:r.id,cups:r.cups})));
+        if(actions.childElementCount)block.append(actions);
+        list.append(block);
+    }
+}
+async function loadBook(action='',body=null){
+    if(busy)return;
+    clearTimeout(expiryTimer);
+    const state=byId('book-status'), reload=byId('book-refresh');
+    byId('book-data').hidden=true;
+    byId('book-empty').hidden=true;
+    if(!online){
+        state.textContent='내 정산은 공개 사이트에서 주문한 커피만 확인할 수 있어요.';
+        reload.hidden=true;
+        return;
+    }
+    if(pending){
+        state.textContent='주문 접수를 확인하는 중이에요.';
+        return;
+    }
+    busy=true;reload.disabled=true;
+    state.textContent=action?'변경 내역을 확인하고 있어요.':'내 주문을 불러오고 있어요.';
+    try{
+        const headers=visitHeaders();
+        let data;
+        if(action){
+            data=await read(action,{method:'POST',headers,body:JSON.stringify(body)});
+        }
+        if(action!=='statement')data=await read('statement',{headers});
+        if(!Array.isArray(data.entries)||!Array.isArray(data.periods)||
+           (!!data.entries.length!==!!data.periods.length))throw Error();
+        book=data;
+        const picker=byId('period'),before=picker.value;
+        picker.replaceChildren(...book.periods.map(r=>new Option(
+            (r.period.length===7?'월별 · ':'일별 · ')+r.period,r.period)));
+        if(book.periods.some(r=>r.period===before))picker.value=before;
+        if(book.entries.length){
+            drawBook();
+            byId('book-data').hidden=false;
+            // 만료 시점에는 조회만 한다. 마감이나 환불을 자동으로 재실행하지 않는다.
+            expiryTimer=setTimeout(()=>{if(location.hash==='#book')loadBook()},
+                Math.max(5000,Math.min(...book.entries.map(r=>r.expires))-Date.now()+500));
+        }else byId('book-empty').hidden=false;
+        state.textContent=action==='refund'?'환불을 반영했어요. 마감액과 예상액을 비교해 보세요.':
+            action?'마감 내역을 확인했어요.':'서버 조회 완료 · '+receiptTime(Date.now())+' 한국시간';
+    }catch(e){
+        book=null;
+        state.textContent=e.status===409?'주문이 바뀌었거나 만료됐어요. 다시 조회해 주세요.':
+            '결과를 확인하지 못했어요. 다시 조회해서 현재 내역을 확인해 주세요.';
+    }finally{
+        busy=false;reload.disabled=false;
+        if(action&&location.hash==='#book')reload.focus({preventScroll:true});
+    }
+}
+byId('book-refresh').onclick=()=>loadBook();
+byId('period').onchange=()=>{if(book)drawBook()};
+
 // 해시 링크로 두 체험 화면을 직접 공유하고 뒤로가기를 지원한다.
 function route(){
     const sales=location.hash==='#sales';
-    byId('order-panel').hidden=sales;byId('sales-panel').hidden=!sales;
+    const personal=location.hash==='#book';
+    byId('book-panel').hidden=!personal;
+    if(personal)loadBook();
+    byId('order-panel').hidden=sales||personal;byId('sales-panel').hidden=!sales;
     document.querySelectorAll('nav a').forEach(a=>{
-        if(a.hash===(sales?'#sales':'#order'))a.setAttribute('aria-current','page');
+        if(a.hash===(sales?'#sales':personal?'#book':'#order'))a.setAttribute('aria-current','page');
         else a.removeAttribute('aria-current');
     });
-    document.title=(sales?'매장 정산':'커피 주문')+' · 카페의 하루';
+    document.title=(sales?'1월 장부':personal?'내 정산':'커피 주문')+' · 카페의 하루';
     lookup();
     window.scrollTo(0,0);
 }
