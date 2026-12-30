@@ -20,6 +20,7 @@ PROFILE = "ryucho7-lab"
 STACK = "ryucho7-flow-lab-07"
 MARK = {"Key": "Project", "Value": STACK}
 TEMPLATE = HERE / "lab.yaml"
+CI_STACK = "ryucho7-flow-delivery-12"
 
 
 def personal_session(suffix):
@@ -168,6 +169,22 @@ def tunnel(ssm, instance, service):
         ssm.terminate_session(SessionId=response["SessionId"])
 
 
+def check_delivery_removed(cfn, s3, bucket):
+    """자동 배포가 살아 있거나 만료 전 파일이 있으면 EC2 삭제 전에 멈춘다."""
+    try:
+        cfn.describe_stacks(StackName=CI_STACK)
+    except ClientError as err:
+        error = err.response["Error"]
+        if error["Code"] != "ValidationError" or "does not exist" not in error["Message"]:
+            raise
+    else:
+        raise ValueError("12-2 배포 스택을 먼저 정리하세요. 기존 서버는 그대로 유지합니다.")
+    if bucket:
+        for prefix in ("apps/", "results/"):
+            if s3.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=1).get("Contents"):
+                raise ValueError("배포 객체가 아직 남았습니다. S3 수명 주기 만료 후 확인하세요.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["status", "create", "upload", "check", "dashboard", "orders", "destroy"])
@@ -192,6 +209,7 @@ def main():
             raise ValueError("작업 진행 중이거나 상태 확인이 필요합니다.")
         # 지정한 배포 파일 이외의 객체는 지우지 않는다. 추가 파일이 있으면 스택 삭제가 실패할 수 있다.
         bucket = next((x["OutputValue"] for x in stack.get("Outputs", []) if x["OutputKey"] == "Bucket"), None)
+        check_delivery_removed(cfn, client(session, "s3"), bucket)
         if bucket:
             client(session, "s3").delete_object(Bucket=bucket, Key="release.tar")
         cfn.delete_stack(StackName=stack["StackId"])
