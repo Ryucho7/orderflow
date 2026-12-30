@@ -72,6 +72,12 @@ JDK 21과 Docker를 준비합니다. 두 앱의 빌드를 통합했으며 이전
 
 macOS와 Linux에서는 `./gradlew clean build`를 사용합니다.
 
+## AWS 배포 실습
+
+[포트폴리오 7단계 HTML](docs/주문으로_배우는_백엔드/AWS_인프라_구축과_배포_실습.html) · [CloudFormation 템플릿](infra/aws/lab.yaml) · [배포 스크립트](infra/aws/lab.py)
+
+OrderFlow와 [SettlementFlow](https://github.com/Ryucho7/settlementflow)를 별도 Compose 프로젝트로 빌드합니다. 시드니 리전의 EC2 한 대에서 두 앱을 실행하고 Session Manager로 접속하는 실습입니다. HTML은 저장소를 내려받아 브라우저로 열어 보세요. 로컬 리허설과 과금되는 실제 생성 명령을 구분했습니다. 서버는 자동 종료되지 않습니다.
+
 ## 검증 범위와 한계
 
 가상 매장과 모의 승인을 사용했습니다. POS는 같은 PostgreSQL에 별도 트랜잭션으로 접수 기록을 저장합니다. 실기기 출력, 외부 결제 승인, 환불·정산 및 다중 Kafka 브로커 장애 대응은 이 프로젝트의 검증 범위 밖입니다. 실제 POS에는 수신 측 중복 방지와 거래 대조 절차가 먼저 필요합니다. 집계는 이벤트 발행을 활성화한 이후의 승인만 반영하므로 원본 매출과 시차가 있을 수 있습니다.

@@ -16,3 +16,8 @@ build/
 # 학습 화면 검수용 로컬 파일
 .taste-skill/
 **/target/
+# AWS 실습 코드의 파이썬 캐시와 로컬 패키지는 커밋하지 않는다.
+infra/aws/__pycache__/
+infra/aws/*.tar
+infra/aws/.venv/
+infra/aws/release/

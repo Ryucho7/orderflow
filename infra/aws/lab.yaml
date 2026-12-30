@@ -1,0 +1,152 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Ryucho7 private practice host for OrderFlow and SettlementFlow
+Parameters:
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  ReleaseHash:
+    Type: String
+    AllowedPattern: '[0-9a-f]{64}'
+Resources:
+  # 기본 VPC나 기존 서버의 네트워크 설정을 변경하지 않는다.
+  LabNetwork:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.72.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref LabNetwork
+      CidrBlock: 10.72.0.0/25
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  Attach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref LabNetwork
+      InternetGatewayId: !Ref Gateway
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref LabNetwork
+  Outside:
+    Type: AWS::EC2::Route
+    DependsOn: Attach
+    Properties:
+      RouteTableId: !Ref Routes
+      GatewayId: !Ref Gateway
+      DestinationCidrBlock: 0.0.0.0/0
+  Association:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref Routes
+      SubnetId: !Ref Subnet
+  # 공인 주소는 패키지 다운로드와 AWS API 연결에 사용한다. 인바운드 규칙은 만들지 않는다.
+  HostGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref LabNetwork
+      GroupDescription: No inbound traffic - Session Manager only
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+  # 버킷 이름은 AWS가 생성한다. EC2 역할에는 정확히 한 파일의 읽기 권한만 준다.
+  Bundle:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRelease
+            Status: Enabled
+            ExpirationInDays: 2
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+  HostRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LabSession
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${Bundle.Arn}/release.tar'
+              - Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: '*'
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref HostRole]
+  Host:
+    Type: AWS::EC2::Instance
+    DependsOn: [Outside, Association]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: t3.medium
+      IamInstanceProfile: !Ref Profile
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref HostGroup]
+          SubnetId: !Ref Subnet
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 24
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - { Key: Name, Value: ryucho7-flow-lab }
+      # CloudFormation 리소스 생성과 앱 준비는 서로 다른 단계다. 업로드와 역할 전파를 기다린다.
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          install -d -m 700 /opt/flow
+          cd /opt/flow
+          dnf install -y docker openssl
+          systemctl enable --now docker amazon-ssm-agent
+          for attempt in $(seq 1 120); do
+            if aws s3 cp s3://${Bundle}/release.tar /opt/flow/release.tar --region ${AWS::Region} --only-show-errors; then
+              break
+            fi
+            sleep 10
+          done
+          echo '${ReleaseHash}  release.tar' | sha256sum --check -
+          tar -xf release.tar
+          install -D -m 755 docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+          docker load -i images.tar
+          bash start.sh
+          touch ready
+Outputs:
+  Instance:
+    Value: !Ref Host
+  Bucket:
+    Value: !Ref Bundle
+  Digest:
+    Value: !Ref ReleaseHash

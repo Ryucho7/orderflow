@@ -1,0 +1,3 @@
+# aws login 임시 세션을 읽는 CRT와 배포 파일 생성용 YAML 모듈
+boto3[crt]==1.45.10
+PyYAML==6.0.5

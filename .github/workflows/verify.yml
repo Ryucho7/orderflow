@@ -4,6 +4,21 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  # 실제 AWS 자격 증명이나 배포 권한 없이 템플릿과 실패 시 동작만 검사한다.
+  aws-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: 시드니 리전 배포 템플릿과 로컬 테스트
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aws-check"
+          source "$RUNNER_TEMP/aws-check/bin/activate"
+          python -m pip install -r infra/aws/requirements.txt cfn-lint==1.64.0
+          cfn-lint -r ap-southeast-2 -t infra/aws/lab.yaml
+          python -B infra/aws/test_lab.py
+          bash -n infra/aws/start.sh
+          bash -n infra/aws/verify.sh
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15
