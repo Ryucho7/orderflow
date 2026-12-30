@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OrderFlow 면접 질문과 답변</title>
+<style>
+/* 학습 노트의 색과 글자 크기를 유지한다. 왼쪽에서 질문을 고르고 오른쪽에서 답과 소스를 대조한다. */
+*{box-sizing:border-box}body{margin:0;background:white;color:#142d32;font:16px/1.78 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere;--green:#07685e;--muted:#4c6469;--line:#d8e2e0}
+header,footer,.row,.controls,.links{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}header{padding:18px 4%;background:#112e35;color:white}header a{color:#bbefe0}header strong{font-size:21px}a{color:var(--green);text-underline-offset:4px}button,select,input{font:inherit;font-size:15px;color:inherit;background:white;border:1px solid #c6d5d1;min-height:48px;border-radius:8px;padding:8px 14px}button,select,summary{cursor:pointer}button:hover,summary:hover{background:#e6f4ef}button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #d58a20;outline-offset:3px}button[aria-pressed=true],.primary{border-color:var(--green);background:var(--green);color:#fff}button:disabled{opacity:.5;cursor:default}.page{display:grid;grid-template-columns:350px minmax(0,1fr);max-width:1500px;margin:auto}aside{padding:26px 20px;background:#f3f6f5;position:sticky;top:0;max-height:100dvh;display:flex;flex-direction:column;gap:10px}h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.38;letter-spacing:-.045em}h1{font-size:23px}h2{font-size:clamp(25px,3vw,35px);margin:14px 0 20px}h3{font-size:20px;margin-bottom:10px}main{padding:36px clamp(24px,4vw,64px) 80px;min-width:0}small,.hint{font-size:14px;color:var(--muted)}.kicker{font-weight:700;color:var(--green)}#list{overflow:auto;min-height:70px}#list button{display:flex;width:100%;text-align:left;padding:13px 10px;gap:10px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;line-height:1.62}#list button[aria-current],#list button:hover{background:#d8ebe4;color:#085c51}#list span{color:var(--green);font-weight:700;min-width:23px}#list i{font-style:normal;margin-left:auto;color:var(--green);font-weight:bold}input,select{width:100%}.controls{justify-content:start;gap:8px}.controls button{flex:1;padding:6px 8px;font-size:14px}.answer{background:#e7f5ef;padding:22px 24px;margin-top:18px;border-left:4px solid #167466}.answer p{font-size:18px}.links{justify-content:start;margin:10px 0 16px}.links a{font-size:15px;min-height:44px;display:inline-flex;align-items:center}section{margin-top:30px}.code{margin-top:16px;background:#122e36;color:white;border-radius:10px;overflow:hidden}.code .row{padding:10px 16px;background:#1b3d45;font-size:14px}.code a{color:#beefdf}.code pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 Consolas,"Malgun Gothic",monospace;letter-spacing:0;margin:0;padding:18px}details{margin-top:22px;border-block:1px solid var(--line);padding:8px 0}summary{font-size:17px;font-weight:700;padding:14px 5px}details p{padding:4px 6px 15px}footer{margin-top:26px}footer button{min-width:110px}#meter{width:100%;accent-color:var(--green);height:8px}#empty{padding:12px 0}.proof{padding-top:10px}.proof a{overflow-wrap:anywhere}#printAll{display:none}[hidden]{display:none!important}
+@media(max-width:900px){.page{grid-template-columns:300px minmax(0,1fr)}aside{padding-inline:14px}.answer p{font-size:16px}}
+@media(max-width:730px){.page{display:block}aside{position:static;padding:16px;max-height:none}#list{max-height:195px}main{padding:20px 17px 48px}.answer{padding:16px}.code pre{font-size:13px;padding:14px}header{padding:12px 16px}header strong{font-size:18px}.links a{min-height:48px}#list button{padding:10px}#search{font-size:16px}.code .row a{min-height:44px;display:flex;align-items:center}.code .row{gap:0;padding:4px 12px}h2{margin-top:10px}}
+@media print{header,.page{display:none}#printAll{display:block}article{break-before:page}article:first-child{break-before:auto}h2{font-size:23px}.answer{padding:12px}body,.answer p{font-size:11pt}.code,.code .row{background:white;color:#142d32}.code .row{padding:4px 0}.code a{color:#07685e}.code pre{padding:6px;font-size:9pt}.code{border:1px solid #ccc;break-inside:avoid}section{margin-top:12px}.links{margin:0}.links a{min-height:20px}}
+</style></head>
+<body><header><strong>OrderFlow &nbsp; / &nbsp; 면접 연습</strong><div class="row"><a href="주문으로_배우는_백엔드/학습_시작.html">학습 목차</a><button id="paper" style="color:#142d32">전체 인쇄 · PDF</button></div></header>
+<div class="page">
+<aside><div class="row"><h1>질문 목록</h1><small id="status" aria-live="polite"></small></div><progress id="meter" aria-label="연습 완료"></progress>
+<input type="search" id="search" placeholder="질문, 키워드, 소스명 검색" aria-label="면접 질문 검색">
+<select id="topic" aria-label="주제 선택"><option value="">전체 주제</option></select>
+<div class="controls"><button id="starred" aria-pressed="false">복습만</button><button id="practice" aria-pressed="false">답 가리기</button><button id="shuffle">무작위</button></div>
+<div class="row"><small id="count"></small><small>✓ 연습 완료</small></div>
+<nav id="list" aria-label="질문 목록"></nav></aside>
+<main id="stage" tabindex="-1"><div id="empty" hidden><h2>조건에 맞는 질문이 없어요.</h2><button id="reset">전체 질문 보기</button></div>
+<div id="viewer"><div class="row"><span class="kicker" id="badge"></span><div class="controls"><button id="star">복습 표시</button><button id="done">연습 완료</button></div></div><h2 id="question"></h2>
+<div id="challenger" hidden><p>먼저 상황, 선택한 방법, 확인한 결과를 30초 안에 말해 보세요.</p><button class="primary" id="reveal">답변과 근거 확인</button></div>
+<div id="content"></div>
+<footer><button id="prev">← 이전 질문</button><button class="primary" id="next">다음 질문 →</button></footer>
+<section class="hint">개인 프로젝트의 모의 실험을 기준으로 작성했습니다. 소스는 본문에서 바로 읽을 수 있습니다. 파일명은 로컬 파일로, 행 번호는 비공개 GitHub의 해당 버전으로 연결됩니다. 연습 기록은 현재 브라우저에만 저장됩니다.</section></div></main></div>
+<div id="printAll"></div>
+<script>
+// 이 파일만 열어도 질문, 답, 발췌한 실제 코드를 읽을 수 있다. 답변과 검색어는 외부로 보내지 않는다.
+const data=[
+ {
+  "cat": "소개·설계",
+  "q": "OrderFlow를 30초 안에 소개해 주세요.",
+  "ans": "카페에서 주문을 접수한 뒤 응답만 사라지면 서버가 실패로 오해할 수 있습니다. 이 상황을 모의 POS로 만들고 승인과 전달 상태를 분리했습니다. 같은 주문 번호로 두 번 전송해도 접수 기록은 한 건으로 유지되는지 자동 테스트로 확인했습니다.",
+  "why": "커피 두 잔을 승인한 시각, POS가 저장한 시각, 서버가 응답을 받은 시각을 따로 생각하세요. receive가 false를 반환한 뒤에도 저장 행은 남을 수 있습니다.",
+  "follow": "실제 POS에서도 중복이 없다고 보장할 수 있나요?",
+  "reply": "실험에서는 같은 DB의 별도 트랜잭션과 주문 ID 유일 제약을 사용했습니다. 실제 장비에서는 접수 조회와 중복 처리 계약을 먼저 확인해야 합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/pos/SimulatedPos.java",
+    "start": 33,
+    "end": 42,
+    "code": "public boolean receive(DeliveryQueue.Claim claim) {\n    boolean first = claim.attempts() == 1;\n    if (claim.scenario() == Scenario.ALWAYS_OFFLINE ||\n            (first && claim.scenario() == Scenario.OFFLINE_ONCE)) return false;\n\n    // 재전송된 주문은 새 접수 기록을 추가하지 않고 이미 저장한 주문에 대한 응답을 다시 보낸다.\n    sql.sql(\"insert into pos_receipts values (?, ?) on conflict (order_id) do nothing\")\n            .params(claim.orderId(), Timestamp.from(clock.instant())).update();\n    // false를 반환하더라도 예외가 없으므로 앞선 INSERT는 커밋된다. 이 차이가 응답 유실의 핵심이다.\n    return !(first && claim.scenario() == Scenario.LOSE_ACK_ONCE);"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/delivery/application/DeliveryWorker.java",
+    "start": 25,
+    "end": 29,
+    "code": "var next = queue.claim(clock.instant());\nif (next.isEmpty()) return false;\nvar claim = next.get();\nif (pos.receive(claim)) queue.acknowledge(claim, clock.instant());\nreturn true;"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 552,
+   "end": 552,
+   "label": "lostAcknowledgementDoesNotPrintTwice()"
+  },
+  "num": 2,
+  "id": 1,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "소개·설계",
+  "q": "주문 생성 요청이 DB에 저장되는 과정을 설명해 주세요.",
+  "ans": "컨트롤러가 인증된 매장과 구매자, 요청 키, 품목을 서비스에 전달합니다. 서비스는 수량을 정리한 뒤 저장소에서 신규 주문을 만들거나 기존 주문을 가져옵니다. 마지막으로 요청과 저장 내용을 비교하고 ID와 금액을 반환합니다.",
+  "why": "V1의 상품 한 개도 목록으로 감쌉니다. insertOrLoad에 넘긴 람다를 보면 가격표를 읽는 시점을 확인할 수 있습니다.",
+  "follow": "주문 금액은 어디에서 정하나요?",
+  "reply": "클라이언트가 보낸 상품 코드와 수량으로 서버의 상품을 찾고 도메인이 금액을 계산합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/OrderApi.java",
+    "start": 69,
+    "end": 75,
+    "code": "/** 두 버전의 입력을 같은 요청 형식으로 변환한다. 저장·캐시 처리는 웹에서 알 필요가 없다. */\nprivate OrderCommands.Placement submit(Caller user, String key, List<Cart> items) {\n    var requested = items.stream()\n            .map(i -> new OrderCommands.RequestedItem(i.sku(), new SaleQuantity(i.quantity())))\n            .toList();\n    return service.place(user.tenant(), user.name(), key, requested);\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java",
+    "start": 33,
+    "end": 39,
+    "code": "@Override\npublic Placement place(String tenant, String ownerId, String key, List<RequestedItem> items) {\n    var requested = quantities(items);\n    Purchase order = orders.insertOrLoad(tenant, ownerId, key, () -> createOrder(key, requested));\n    if (!order.matches(requested)) throw new OrderFailure(REQUEST_KEY_CONFLICT);\n    return new Placement(order.id(), order.amount());\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 636,
+   "end": 636,
+   "label": "placementContractKeepsPricesQuantityBoundsAndResponseFields()"
+  },
+  "num": 2,
+  "id": 2,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "소개·설계",
+  "q": "DDD를 어디에 적용했나요?",
+  "ans": "상품은 가격과 수량에 따른 금액을 계산하고, 주문 품목은 주문 시점 단가와 소계를 보관합니다. 주문은 승인 가능 여부를 판단합니다. 서비스에는 이 규칙을 호출하는 순서와 저장 요청을 남겼습니다.",
+  "why": "차 두 잔을 6천 원에 주문한 뒤 단가가 4천 원으로 올라가도 기존 주문의 승인 기준은 6천 원입니다.",
+  "follow": "재시도할 때도 최신 가격을 적용하나요?",
+  "reply": "기존 요청이면 저장된 품목과 수량을 대조하고 원래 금액을 돌려줍니다. 새 키로 주문해야 새 단가가 적용됩니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/domain/OrderItem.java",
+    "start": 17,
+    "end": 21,
+    "code": "\n/** 신규 주문에는 서버에서 확정한 상품 가격만 기록한다. */\nstatic OrderItem from(Product product, SaleQuantity quantity) {\n    return new OrderItem(product.sku(), quantity.value(), product.unitPrice(), product.priceFor(quantity));\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java",
+    "start": 93,
+    "end": 99,
+    "code": "public ApprovalResult approve(long approvedAmount, Instant approvedAt) {\n    if (amount != approvedAmount) return ApprovalResult.AMOUNT_MISMATCH;\n    if (isPaid()) return ApprovalResult.ALREADY_PAID;\n    paidAt = Objects.requireNonNull(approvedAt);\n    return ApprovalResult.FIRST_APPROVAL;\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 664,
+   "end": 664,
+   "label": "repricingAfterCacheExpiryPreservesExistingOrderAndDailySales()"
+  },
+  "num": 4,
+  "id": 3,
+  "lesson": "04_상품과_주문에_DDD_적용.html"
+ },
+ {
+  "cat": "소개·설계",
+  "q": "클린 아키텍처로 바꾸고 무엇이 달라졌나요?",
+  "ans": "주문 서비스는 금액 불일치를 업무 오류로 표현합니다. HTTP 상태 변환은 웹 계층에서 처리하고 저장 구현은 포트 뒤로 옮겼습니다. 도메인과 애플리케이션의 의존 방향은 ArchUnit으로 검사합니다.",
+  "why": "금액이 다르면 OrderFailure가 발생하고 컨트롤러가 이를 409로 변환합니다. 도메인에 HTTP 지식이 없어도 됩니다.",
+  "follow": "계층을 분리하는 비용은 없나요?",
+  "reply": "도메인과 저장용 객체 사이 변환 코드가 늘어납니다. 대신 저장소 없이 규칙을 검증할 수 있고 외부 기술 변경의 영향을 줄일 수 있습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java",
+    "start": 74,
+    "end": 79,
+    "code": "    }\n    case ALREADY_PAID -> {\n        if (deliveries.scenario(id) != scenario) throw new OrderFailure(SCENARIO_CONFLICT);\n    }\n    case AMOUNT_MISMATCH -> throw new OrderFailure(AMOUNT_MISMATCH);\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/OrderApi.java",
+    "start": 121,
+    "end": 128,
+    "code": "void handleOrderFailure(OrderFailure failure, HttpServletResponse response) throws java.io.IOException {\n    HttpStatus status = switch (failure.reason()) {\n        case EMPTY_BASKET, QUANTITY_LIMIT, UNKNOWN_PRODUCT -> HttpStatus.BAD_REQUEST;\n        case ORDER_NOT_FOUND -> HttpStatus.NOT_FOUND;\n        case REQUEST_KEY_CONFLICT, AMOUNT_MISMATCH, SCENARIO_CONFLICT -> HttpStatus.CONFLICT;\n    };\n    response.sendError(status.value());\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/architecture/ArchitectureTest.java",
+   "start": 19,
+   "end": 23,
+   "label": "ArchitectureTest.java · 19행"
+  },
+  "num": 6,
+  "id": 4,
+  "lesson": "06_클린_코드와_클린_아키텍처.html"
+ },
+ {
+  "cat": "주문·동시성",
+  "q": "V1을 유지하고 V2를 만든 이유는 무엇인가요?",
+  "ans": "기존 단말은 단일 상품 형식을 사용합니다. 여러 품목을 받는 V2를 추가하고 두 요청을 공통 서비스로 변환했습니다. V1에서 여러 품목을 가진 주문을 조회하면 409로 응답해 일부 상품만 보이는 문제를 막습니다.",
+  "why": "같은 차 한 잔을 두 버전으로 주문할 때 같은 매장, 구매자, 요청 키를 쓰면 같은 주문 ID가 나와야 합니다.",
+  "follow": "별도 API면 요청 키도 독립적인가요?",
+  "reply": "두 버전이 같은 주문을 나타낼 수 있으므로 버전은 유일 제약에 포함하지 않았습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/OrderApi.java",
+    "start": 52,
+    "end": 58,
+    "code": "@PostMapping(\"/v1/orders\")\nOrderCommands.Placement place(\n        @AuthenticationPrincipal Caller user,\n        @RequestHeader(\"Idempotency-Key\") @Pattern(regexp = Purchase.REQUEST_KEY_PATTERN) String key,\n        @Valid @RequestBody Cart cart) {\n    return submit(user, key, List.of(cart));\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/OrderApi.java",
+    "start": 61,
+    "end": 67,
+    "code": "@PostMapping(\"/v2/orders\")\nOrderCommands.Placement placeBasket(\n        @AuthenticationPrincipal Caller user,\n        @RequestHeader(\"Idempotency-Key\") @Pattern(regexp = Purchase.REQUEST_KEY_PATTERN) String key,\n        @Valid @RequestBody Basket basket) {\n    return submit(user, key, basket.items());\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 403,
+   "end": 403,
+   "label": "bothVersionsShareTheSameIdempotencyKey()"
+  },
+  "num": 5,
+  "id": 5,
+  "lesson": "05_여러_상품을_한_번에_주문하기.html"
+ },
+ {
+  "cat": "주문·동시성",
+  "q": "같은 상품이 여러 줄에 들어오면 어떻게 하나요?",
+  "ans": "상품 코드별로 수량을 합치고 합산 수량에도 100개 제한을 적용합니다. 상품 순서와 줄 수가 달라져도 의미가 같은 재요청을 인식할 수 있습니다.",
+  "why": "커피 60개와 50개는 각각 허용 범위지만 같은 상품으로 묶으면 110개입니다. 저장 전에 요청을 거절합니다.",
+  "follow": "유효한 요청은 어떻게 대조하나요?",
+  "reply": "저장된 품목 수와 상품별 수량을 요청 맵과 비교합니다. 요청 본문의 문자열 순서에는 의존하지 않습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java",
+    "start": 42,
+    "end": 48,
+    "code": "private Map<String, SaleQuantity> quantities(List<RequestedItem> items) {\n    if (items.isEmpty()) throw new OrderFailure(EMPTY_BASKET);\n    var result = new TreeMap<String, SaleQuantity>();\n    for (RequestedItem item : items) {\n        result.merge(item.sku(), item.quantity(), this::combine);\n    }\n    return result;"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/domain/Purchase.java",
+    "start": 77,
+    "end": 83,
+    "code": "public boolean matches(Map<String, SaleQuantity> requested) {\n    if (items.size() != requested.size()) return false;\n    for (OrderItem item : items) {\n        SaleQuantity units = requested.get(item.sku());\n        if (units == null || units.value() != item.quantity()) return false;\n    }\n    return true;"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 385,
+   "end": 385,
+   "label": "reorderedAndSplitLinesReplayWithOriginalPrices()"
+  },
+  "num": 5,
+  "id": 6,
+  "lesson": "05_여러_상품을_한_번에_주문하기.html"
+ },
+ {
+  "cat": "주문·동시성",
+  "q": "동시에 같은 주문이 도착해도 왜 한 건만 생성되나요?",
+  "ans": "매장·구매자·요청 키의 조합에 DB 유일 제약을 두었습니다. 충돌하면 새 행을 추가하지 않고 기존 주문을 조회합니다. 같은 키로 다른 상품이나 수량이 오면 409로 거절합니다.",
+  "why": "두 요청이 동시에 조회에 실패할 수도 있습니다. 최종적으로 INSERT가 충돌할 때 어느 행이 저장되는지가 중요합니다.",
+  "follow": "서로 다른 구매자가 같은 키를 쓰면요?",
+  "reply": "소유자가 달라 별도 주문입니다. 한 구매자가 같은 키에 다른 본문을 보내는 경우와 구분합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java",
+    "start": 55,
+    "end": 59,
+    "code": "@Query(value = \"\"\"\n    insert into orders(id, tenant_id, owner_id, request_key, sku, quantity, amount, created_at)\n    values (:id, :tenant, :ownerId, :key, :sku, :quantity, :amount, :now)\n    on conflict (tenant_id, owner_id, request_key) do nothing\n    \"\"\", nativeQuery = true)"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java",
+    "start": 35,
+    "end": 38,
+    "code": "var requested = quantities(items);\nPurchase order = orders.insertOrLoad(tenant, ownerId, key, () -> createOrder(key, requested));\nif (!order.matches(requested)) throw new OrderFailure(REQUEST_KEY_CONFLICT);\nreturn new Placement(order.id(), order.amount());"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 587,
+   "end": 587,
+   "label": "concurrentRetriesCreateOneOrderAndOneDelivery()"
+  },
+  "num": 2,
+  "id": 7,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "주문·동시성",
+  "q": "Redis가 중단되어도 중복 주문을 막을 수 있나요?",
+  "ans": "Redis는 최근 요청을 먼저 찾아보기 위한 힌트입니다. 캐시가 사라져도 DB의 유일 제약이 남고, 캐시만 남아도 DB에 실제 주문이 없으면 주문이 있다고 단정하지 않습니다.",
+  "why": "캐시 조회 실패와 이미 주문이 있는 경우를 나눠 보세요. 주문 ID와 금액은 저장된 주문에서 가져옵니다.",
+  "follow": "왜 커밋 후에 캐시를 기록하나요?",
+  "reply": "롤백된 요청이 이미 저장된 것처럼 캐시에 남는 일을 줄입니다. 캐시 기록 실패도 DB의 주문 결과를 바꾸지 않습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderStore.java",
+    "start": 36,
+    "end": 42,
+    "code": "String cacheKey = ownerId.equals(\"demo\") ? key : ownerId + \":\" + key;\nif (!tenant.equals(\"demo\")) cacheKey = tenant + \":\" + ownerId + \":\" + key;\nboolean seen = hints.seen(cacheKey);\nOptional<OrderRow> prior = seen ? orders.findByTenantIdAndOwnerIdAndRequestKey(tenant, ownerId, key) : Optional.empty();\nOrderRow saved = prior.orElseGet(() -> orders.insertOrLoad(tenant, ownerId, candidate.get()));\nif (!seen) rememberAfterCommit(cacheKey);\nreturn saved.toDomain();"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderStore.java",
+    "start": 46,
+    "end": 52,
+    "code": "private void rememberAfterCommit(String key) {\n    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {\n        @Override\n        public void afterCommit() {\n            hints.remember(key);\n        }\n    });"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 566,
+   "end": 566,
+   "label": "failedRedisReadsAndWritesDoNotDuplicateOrLoseAnOrder()"
+  },
+  "num": 6,
+  "id": 8,
+  "lesson": "06_클린_코드와_클린_아키텍처.html"
+ },
+ {
+  "cat": "주문·동시성",
+  "q": "장바구니 저장 도중 품목 하나가 실패하면요?",
+  "ans": "주문 본문과 상세 품목을 같은 트랜잭션에 저장합니다. 품목 하나라도 DB에서 실패하면 주문과 이전 품목도 함께 롤백합니다. 저장을 부분 성공으로 반환하지 않습니다.",
+  "why": "테스트에서는 차 품목의 저장을 거부하는 제약을 임시로 만듭니다. 실패 뒤 주문과 품목 테이블에 남은 행 수를 검사합니다.",
+  "follow": "예외 메시지만 비교해도 될까요?",
+  "reply": "메시지는 바뀔 수 있습니다. 예외 타입과 실제로 남은 DB 행을 함께 확인했습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/config/TransactionalOrders.java",
+    "start": 16,
+    "end": 26,
+    "code": "/** 주문 유스케이스에 Spring 트랜잭션을 적용하는 진입점이다. 내부 서비스는 순수 Java로 실행할 수 있다. */\n@Service\n@Transactional\nclass TransactionalOrders implements OrderCommands {\n    private final OrderService service;\n\n    TransactionalOrders(ProductLookup catalog, OrderStore orders, DeliveryRegistration deliveries, Clock clock) {\n        this.service = new OrderService(catalog, orders, deliveries, clock);\n    }\n\n    /** 마스터와 품목을 같은 트랜잭션에서 저장한다. */"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java",
+    "start": 63,
+    "end": 68,
+    "code": "@Modifying\n@Query(value = \"\"\"\n    insert into order_items(order_id, sku, quantity, unit_price, amount)\n    values (:id, :sku, :quantity, :unitPrice, :amount)\n    \"\"\", nativeQuery = true)\nvoid insertItem(UUID id, String sku, int quantity, long unitPrice, long amount);"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 442,
+   "end": 442,
+   "label": "itemFailureRollsBackTheEntireBasket()"
+  },
+  "num": 5,
+  "id": 9,
+  "lesson": "05_여러_상품을_한_번에_주문하기.html"
+ },
+ {
+  "cat": "전달·복구",
+  "q": "같은 주문을 두 번 승인하면 어떻게 되나요?",
+  "ans": "해당 매장의 주문 행에 쓰기 잠금을 잡은 후 금액과 기존 승인 상태를 확인합니다. 최초 승인에서만 전송 작업을 등록하며 재승인 시에는 기존 시각을 보존하고 모의 시나리오도 대조합니다.",
+  "why": "첫 트랜잭션이 끝난 뒤 두 번째 요청이 이미 승인된 상태를 읽는 흐름입니다. 주문 생성의 유일 제약과 승인 시점의 잠금은 목적이 다릅니다.",
+  "follow": "이미 승인됐다면 다른 금액도 성공인가요?",
+  "reply": "금액을 먼저 검사합니다. 금액 또는 시나리오가 다르면 충돌로 처리합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java",
+    "start": 46,
+    "end": 48,
+    "code": "@Lock(LockModeType.PESSIMISTIC_WRITE)\n@Query(\"select p from OrderRow p where p.id = :id and p.tenantId = :tenant\")\nOptional<OrderRow> lockForPayment(String tenant, UUID id);"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java",
+    "start": 68,
+    "end": 79,
+    "code": "public void approve(String tenant, UUID id, long amount, Scenario scenario) {\n    Purchase order = orders.lockForPayment(tenant, id).orElseThrow(() -> new OrderFailure(ORDER_NOT_FOUND));\n    switch (order.approve(amount, clock.instant())) {\n        case FIRST_APPROVAL -> {\n            orders.recordApproval(tenant, id, order.paidAt());\n            deliveries.enqueue(id, scenario, order.paidAt());\n        }\n        case ALREADY_PAID -> {\n            if (deliveries.scenario(id) != scenario) throw new OrderFailure(SCENARIO_CONFLICT);\n        }\n        case AMOUNT_MISMATCH -> throw new OrderFailure(AMOUNT_MISMATCH);\n    }"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 695,
+   "end": 695,
+   "label": "approvalReplayKeepsOriginalDateAndOneDelivery()"
+  },
+  "num": 4,
+  "id": 10,
+  "lesson": "04_상품과_주문에_DDD_적용.html"
+ },
+ {
+  "cat": "전달·복구",
+  "q": "승인했는데 POS 전송 작업이 사라지면요?",
+  "ans": "승인 시각 변경과 전달 대기 행 추가를 한 DB 트랜잭션으로 묶었습니다. 대기 등록이 실패하면 승인도 롤백합니다. 실제 수신 호출은 커밋 후 별도 워커가 수행합니다.",
+  "why": "승인 직후 프로세스가 종료돼도 대기 행이 남으면 워커가 다시 처리할 수 있습니다. 테스트는 같은 ID의 대기 행을 미리 넣어 등록 실패를 유도합니다.",
+  "follow": "외부 결제 승인도 DB 롤백으로 취소되나요?",
+  "reply": "이 프로젝트는 모의 승인입니다. 외부 승인은 별도 거래 조회와 취소 절차가 필요하며 로컬 롤백만으로 결과를 단정할 수 없습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderService.java",
+    "start": 69,
+    "end": 74,
+    "code": "Purchase order = orders.lockForPayment(tenant, id).orElseThrow(() -> new OrderFailure(ORDER_NOT_FOUND));\nswitch (order.approve(amount, clock.instant())) {\n    case FIRST_APPROVAL -> {\n        orders.recordApproval(tenant, id, order.paidAt());\n        deliveries.enqueue(id, scenario, order.paidAt());\n    }"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Outbox.java",
+    "start": 31,
+    "end": 34,
+    "code": "public void enqueue(UUID id, Scenario scenario, Instant now) {\n    sql.sql(\"insert into delivery_outbox(order_id, scenario, next_attempt_at) values (?, ?, ?)\")\n            .params(id, scenario.name(), Timestamp.from(now)).update();\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 809,
+   "end": 809,
+   "label": "outboxFailureRollsBackApproval()"
+  },
+  "num": 2,
+  "id": 11,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "전달·복구",
+  "q": "미접수와 응답 유실을 어떻게 구분했나요?",
+  "ans": "OFFLINE_ONCE에서는 저장 전에 실패를 반환하고, LOSE_ACK_ONCE에서는 접수 기록을 저장한 뒤 응답만 누락합니다. 발신 측의 첫 상태는 둘 다 PENDING이지만 모의 수신 기록은 각각 0건과 1건입니다.",
+  "why": "두 경우 모두 같은 주문 ID로 전송합니다. 수신 측의 ON CONFLICT 덕분에 두 번째 전송 후 각각 한 건이 남습니다.",
+  "follow": "왜 상태가 PAID인데 PENDING인가요?",
+  "reply": "PAID는 승인 사실이고 PENDING은 전달 확인을 기다리는 상태입니다. 두 값은 서로 다른 사건을 나타냅니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/pos/SimulatedPos.java",
+    "start": 33,
+    "end": 42,
+    "code": "public boolean receive(DeliveryQueue.Claim claim) {\n    boolean first = claim.attempts() == 1;\n    if (claim.scenario() == Scenario.ALWAYS_OFFLINE ||\n            (first && claim.scenario() == Scenario.OFFLINE_ONCE)) return false;\n\n    // 재전송된 주문은 새 접수 기록을 추가하지 않고 이미 저장한 주문에 대한 응답을 다시 보낸다.\n    sql.sql(\"insert into pos_receipts values (?, ?) on conflict (order_id) do nothing\")\n            .params(claim.orderId(), Timestamp.from(clock.instant())).update();\n    // false를 반환하더라도 예외가 없으므로 앞선 INSERT는 커밋된다. 이 차이가 응답 유실의 핵심이다.\n    return !(first && claim.scenario() == Scenario.LOSE_ACK_ONCE);"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/delivery/application/DeliveryWorker.java",
+    "start": 24,
+    "end": 30,
+    "code": "public boolean deliverNext() {\n    var next = queue.claim(clock.instant());\n    if (next.isEmpty()) return false;\n    var claim = next.get();\n    if (pos.receive(claim)) queue.acknowledge(claim, clock.instant());\n    return true;\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 552,
+   "end": 552,
+   "label": "lostAcknowledgementDoesNotPrintTwice()"
+  },
+  "num": 2,
+  "id": 12,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "전달·복구",
+  "q": "워커가 처리 중 종료되면 작업은 누가 가져가나요?",
+  "ans": "워커는 잠긴 행을 건너뛰며 한 건을 고르고 시도 번호와 다음 선점 가능 시각을 함께 갱신합니다. 5초 뒤 새 워커가 이어받을 수 있고, 오래된 응답은 시도 번호 조건으로 차단합니다.",
+  "why": "1번 워커의 응답이 늦게 도착했지만 이미 2번 시도가 시작됐다면 UPDATE의 attempts 조건이 맞지 않습니다.",
+  "follow": "SKIP LOCKED만으로 중복 전달을 막나요?",
+  "reply": "선점 중 경쟁은 줄이지만 외부 접수 직후 워커가 종료될 수 있습니다. 수신 측의 중복 방지도 필요합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Outbox.java",
+    "start": 53,
+    "end": 61,
+    "code": "    select order_id from delivery_outbox\n    where acknowledged_at is null and attempts < :limit and next_attempt_at <= :now\n    order by next_attempt_at, order_id\n    limit 1 for update skip locked\n)\nupdate delivery_outbox o\nset attempts = attempts + 1, next_attempt_at = :lease\nfrom due where o.order_id = due.order_id\nreturning o.order_id, o.scenario, o.attempts"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Outbox.java",
+    "start": 70,
+    "end": 75,
+    "code": "public boolean acknowledge(Claim claim, Instant now) {\n    return sql.sql(\"\"\"\n            update delivery_outbox set acknowledged_at = ?\n            where order_id = ? and attempts = ? and acknowledged_at is null\n            \"\"\").params(Timestamp.from(now), claim.orderId(), claim.attempts()).update() == 1;\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 779,
+   "end": 779,
+   "label": "crashedWorkerLosesItsLeaseAndCannotOverrideNewClaim()"
+  },
+  "num": 2,
+  "id": 13,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "전달·복구",
+  "q": "다섯 번 응답이 없으면 실패 처리하나요?",
+  "ans": "마지막 응답 대기 시간까지 지나면 REVIEW로 넘기고 자동 전송을 멈춥니다. 승인은 PAID로 둡니다. 상태를 확정하기 전에 접수 내역을 대조해야 합니다.",
+  "why": "다섯 번째 시도 직후에도 응답이 올 수 있어서 다음 시각까지는 PENDING입니다. 테스트는 시계를 직접 이동해 경계를 확인합니다.",
+  "follow": "운영자가 가장 먼저 볼 정보는요?",
+  "reply": "주문 ID, 마지막 시도 번호, 승인 기록과 수신 측 접수 내역을 대조합니다. 이 데모에 실제 재처리 운영 화면은 없습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/delivery/application/DeliveryPolicy.java",
+    "start": 17,
+    "end": 23,
+    "code": "\n/** 마지막 응답 대기 시간이 지나기 전에는 수동 확인으로 넘기지 않는다. 늦은 응답도 인정한다. */\npublic static String state(boolean acknowledged, int attempts, Instant nextAttemptAt, Instant now) {\n    if (acknowledged) return \"ACKED\";\n    if (attempts >= MAX_ATTEMPTS && !nextAttemptAt.isAfter(now)) return \"REVIEW\";\n    return \"PENDING\";\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Outbox.java",
+    "start": 53,
+    "end": 59,
+    "code": "    select order_id from delivery_outbox\n    where acknowledged_at is null and attempts < :limit and next_attempt_at <= :now\n    order by next_attempt_at, order_id\n    limit 1 for update skip locked\n)\nupdate delivery_outbox o\nset attempts = attempts + 1, next_attempt_at = :lease"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 792,
+   "end": 792,
+   "label": "offlinePosStopsAfterFiveAttemptsWithoutChangingPayment()"
+  },
+  "num": 2,
+  "id": 14,
+  "lesson": "02_주문_생성과_모의_승인.html"
+ },
+ {
+  "cat": "보안·매장",
+  "q": "401, 403, 404를 왜 구분했나요?",
+  "ans": "인증 정보가 유효하지 않으면 401, 구매자가 매출 조회처럼 허용되지 않은 기능을 호출하면 403입니다. 구매자 역할이 있어도 다른 사람의 주문은 조회 범위에 없어 404를 반환합니다.",
+  "why": "보안 설정에서 역할을 확인한 뒤 조회문에 인증된 소유자 조건이 들어갑니다. 역할과 데이터 범위를 두 군데에서 확인합니다.",
+  "follow": "다른 구매자 이름을 헤더로 주면요?",
+  "reply": "조회에 쓰는 사용자 정보는 인증 결과에서 가져옵니다. 임의의 소유자 파라미터는 신원으로 사용하지 않습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/config/ApiSecurity.java",
+    "start": 42,
+    "end": 48,
+    "code": "rules.requestMatchers(HttpMethod.POST, api + \"/orders\").hasRole(\"BUYER\")\n        .requestMatchers(HttpMethod.POST, api + \"/orders/{id}/mock-approval\").hasRole(\"CASHIER\");\n// Spring MVC가 GET과 동일하게 제공하던 HEAD에도 같은 권한이 필요하다.\nfor (HttpMethod method : new HttpMethod[]{HttpMethod.GET, HttpMethod.HEAD}) {\n    rules.requestMatchers(method, api + \"/orders/{id}\").hasRole(\"BUYER\")\n            .requestMatchers(method, api + \"/sales\").hasRole(\"REPORT\");\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderViews.java",
+    "start": 35,
+    "end": 40,
+    "code": "public Optional<BasketDetail> findDetail(String tenant, String ownerId, UUID id) {\n    QOrderRow p = QOrderRow.orderRow;\n    // 타인의 주문은 DB 조회 단계부터 제외한다. 잘못된 주문 ID와 같은 결과를 돌려준다.\n    OrderRow row = query.selectFrom(p).join(p.items).fetchJoin()\n            .where(p.tenantId.eq(tenant), p.id.eq(id), p.ownerId.eq(ownerId)).fetchOne();\n    if (row == null) return Optional.empty();"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 255,
+   "end": 255,
+   "label": "buyerScopeCoversDetailCacheAndReplay()"
+  },
+  "num": 7,
+  "id": 15,
+  "lesson": "07_시큐어_코딩과_Spring_Security.html"
+ },
+ {
+  "cat": "보안·매장",
+  "q": "JWT가 아직 유효한데 로그아웃은 어떻게 반영하나요?",
+  "ans": "서명과 만료를 확인한 뒤 세션과 회원 정보를 DB에서 대조합니다. 로그아웃하면 세션이 폐기되므로 남은 유효 시간과 관계없이 다음 요청을 거절합니다.",
+  "why": "토큰이 진짜인지 확인한 뒤 그 세션을 계속 사용할 수 있는지 확인하는 구조입니다.",
+  "follow": "매번 DB를 조회하는 비용은요?",
+  "reply": "조회 비용과 DB 의존성이 생깁니다. 이 실습에서는 즉시 폐기와 현재 권한 검증을 우선했습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/AuthSessions.java",
+    "start": 146,
+    "end": 151,
+    "code": "    || jwt.getAudience() == null || !jwt.getAudience().contains(AUDIENCE)\n    || !db.sql(\"\"\"\n    select exists(select 1 from login_sessions s join members m on m.id=s.member_id\n    where s.id=? and not s.revoked and s.expires_at>? and m.id=? and m.tenant_id=? and m.role=?)\n    \"\"\").params(sid, Timestamp.from(clock.instant()), user, tenant, role).query(Boolean.class).single()) {\nthrow new BadCredentialsException(\"Invalid session\");"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/AuthSessions.java",
+    "start": 160,
+    "end": 163,
+    "code": "/** 현재 세션의 모든 접근·갱신 토큰을 폐기한다. */\nvoid revoke(UUID sid) {\n    db.sql(\"update login_sessions set revoked=true where id=?\").param(sid).update();\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 161,
+   "end": 161,
+   "label": "jwtExpiryRotationReplayAndLogout()"
+  },
+  "num": 8,
+  "id": 16,
+  "lesson": "08_JWT_인증과_권한_관리.html"
+ },
+ {
+  "cat": "보안·매장",
+  "q": "갱신 키가 두 번 들어오면 어떻게 하나요?",
+  "ans": "세션 행에 잠금을 잡고 아직 소비하지 않은 키만 사용 처리합니다. 이미 소비한 키를 다시 제출하면 세션을 폐기하고 401을 반환합니다. 저장할 때는 키의 다이제스트를 기록합니다.",
+  "why": "갱신이 성공했지만 응답이 사라져도 같은 키를 재전송하면 재사용으로 판단합니다. 클라이언트가 동시에 갱신하지 않게 조정할 필요가 있습니다.",
+  "follow": "예외를 던지면 폐기도 롤백되지 않나요?",
+  "reply": "이 메서드는 ResponseStatusException을 롤백 대상에서 제외합니다. 재사용을 거절한 뒤에도 세션 폐기가 남습니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/AuthSessions.java",
+    "start": 115,
+    "end": 123,
+    "code": "/** 세션 행을 먼저 잠가 동시에 들어온 갱신을 직렬화한다. 재사용 폐기는 401 뒤에도 커밋해야 한다. */\n@Transactional(noRollbackFor = ResponseStatusException.class)\npublic Tokens rotate(String token) {\n    enabled();\n    String hash = digest(token);\n    UUID sid = db.sql(\"\"\"\n            select s.id from login_sessions s join refresh_keys r on r.session_id=s.id\n            where r.digest=? and not s.revoked and s.expires_at>? for update of s\n            \"\"\").params(hash, Timestamp.from(clock.instant())).query(UUID.class).optional()"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/AuthSessions.java",
+    "start": 125,
+    "end": 128,
+    "code": "if (db.sql(\"update refresh_keys set consumed=true where digest=? and not consumed\").param(hash).update() == 0) {\n    revoke(sid);\n    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 161,
+   "end": 161,
+   "label": "jwtExpiryRotationReplayAndLogout()"
+  },
+  "num": 8,
+  "id": 17,
+  "lesson": "08_JWT_인증과_권한_관리.html"
+ },
+ {
+  "cat": "보안·매장",
+  "q": "매장 ID는 어디까지 전달하나요?",
+  "ans": "인증된 사용자의 매장 정보를 서비스로 전달하고 주문 키, 조회 조건, 승인 잠금과 매출 집계에 반영합니다. 같은 요청 키를 여러 매장에서 쓰더라도 주문이 섞이지 않게 합니다.",
+  "why": "east와 west가 동일한 상품을 같은 키로 주문하는 테스트입니다. 각각 다른 주문이 생성되고 조회와 승인이 매장 단위로 제한됩니다.",
+  "follow": "서비스를 분리하면 어느 부분이 빠지기 쉽나요?",
+  "reply": "집계 요청과 Kafka 이벤트에도 매장 ID가 필요합니다. 소비자 저장 키에서 매장과 주문을 함께 대조합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/OrderApi.java",
+    "start": 70,
+    "end": 75,
+    "code": "private OrderCommands.Placement submit(Caller user, String key, List<Cart> items) {\n    var requested = items.stream()\n            .map(i -> new OrderCommands.RequestedItem(i.sku(), new SaleQuantity(i.quantity())))\n            .toList();\n    return service.place(user.tenant(), user.name(), key, requested);\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/Purchases.java",
+    "start": 45,
+    "end": 49,
+    "code": "/** 동일 주문의 승인 요청을 직렬화한다. 잠금은 승인 트랜잭션이 끝날 때까지 유지된다. */\n@Lock(LockModeType.PESSIMISTIC_WRITE)\n@Query(\"select p from OrderRow p where p.id = :id and p.tenantId = :tenant\")\nOptional<OrderRow> lockForPayment(String tenant, UUID id);"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 188,
+   "end": 188,
+   "label": "tenantsIsolateReadsWritesAndSales()"
+  },
+  "num": 9,
+  "id": 18,
+  "lesson": "09_SaaS_멀티테넌트_구조.html"
+ },
+ {
+  "cat": "매출·성능",
+  "q": "커피 두 잔과 차 한 잔이면 매출 건수는 몇 건인가요?",
+  "ans": "커피 7천 원과 차 3천 원을 합쳐 주문 한 건입니다. 상품별로는 커피를 포함한 주문 한 건, 차를 포함한 주문 한 건으로 표시합니다. 품목 소계를 합산해 주문 총액의 중복 집계를 피합니다.",
+  "why": "두 상품이 들어간 주문은 조인하면 두 행입니다. 전체 주문 수는 두 행의 상품별 주문 건수를 더해서 구할 수 없습니다.",
+  "follow": "수량과 건수를 어떻게 구분하나요?",
+  "reply": "커피 수량은 두 잔이고 주문 건수는 하나입니다. 쿼리의 countDistinct는 주문 번호를 셉니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderViews.java",
+    "start": 55,
+    "end": 61,
+    "code": "// 하나의 주문이 여러 행으로 펼쳐지므로 주문 총액 대신 각 품목의 소계를 합산한다.\nvar paidOrders = p.id.countDistinct();\nvar salesAmount = item.amount.sum();\nreturn query.select(item.sku, paidOrders, salesAmount).from(p).join(p.items, item)\n        .where(p.tenantId.eq(tenant), p.paidAt.goe(from), p.paidAt.lt(until), selectedSku)\n        .groupBy(item.sku).orderBy(item.sku.asc()).fetch().stream()\n        .map(row -> new Sales(row.get(item.sku), row.get(paidOrders), row.get(salesAmount)))"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/domain/OrderItem.java",
+    "start": 17,
+    "end": 21,
+    "code": "\n/** 신규 주문에는 서버에서 확정한 상품 가격만 기록한다. */\nstatic OrderItem from(Product product, SaleQuantity quantity) {\n    return new OrderItem(product.sku(), quantity.value(), product.unitPrice(), product.priceFor(quantity));\n}"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 337,
+   "end": 337,
+   "label": "basketApprovalCountsEachSubtotalAndDeliversOneTicket()"
+  },
+  "num": 3,
+  "id": 19,
+  "lesson": "03_상품별_매출_조회.html"
+ },
+ {
+  "cat": "매출·성능",
+  "q": "밤 11시 59분에 주문하고 자정에 승인되면요?",
+  "ans": "한국시간 승인일로 다음 날 매출에 들어갑니다. 조회일의 자정 이상부터 다음 날 자정 미만까지 비교합니다. POS 전달이 대기 중이라도 이미 승인됐으면 포함합니다.",
+  "why": "두 날짜 사이의 경계가 겹치면 자정 매출이 두 번 계산됩니다. 코드에서 goe와 lt를 찾아보세요.",
+  "follow": "상품 코드를 빈 값으로 보내면 어떻게 되나요?",
+  "reply": "기존 날짜 전용 요청을 유지하도록 누락과 공백을 전체 상품 조회로 처리합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/order/application/OrderQueries.java",
+    "start": 34,
+    "end": 38,
+    "code": "public List<Sales> dailySales(String tenant, LocalDate date, String sku) {\n    Instant from = date.atStartOfDay(SEOUL).toInstant();\n    Instant until = date.plusDays(1).atStartOfDay(SEOUL).toInstant();\n    return store.salesBetween(tenant, from, until, sku == null || sku.isBlank() ? null : sku);\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderViews.java",
+    "start": 56,
+    "end": 60,
+    "code": "var paidOrders = p.id.countDistinct();\nvar salesAmount = item.amount.sum();\nreturn query.select(item.sku, paidOrders, salesAmount).from(p).join(p.items, item)\n        .where(p.tenantId.eq(tenant), p.paidAt.goe(from), p.paidAt.lt(until), selectedSku)\n        .groupBy(item.sku).orderBy(item.sku.asc()).fetch().stream()"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 758,
+   "end": 758,
+   "label": "filteredSalesUseSeoulApprovalDateAndReturnAnEmptyArrayWithoutSales()"
+  },
+  "num": 3,
+  "id": 20,
+  "lesson": "03_상품별_매출_조회.html"
+ },
+ {
+  "cat": "이벤트·관측",
+  "q": "집계 서비스를 왜 분리했나요?",
+  "ans": "주문과 상품별 매출은 주문 서비스에서 처리하고 별도 집계 서비스는 Kafka 승인 이벤트로 일별 주문 합계를 만듭니다. 집계 서버가 중단돼도 승인 처리를 이어갈 수 있지만 집계에는 지연이 생깁니다.",
+  "why": "집계 서버가 응답하지 않을 때 0원을 반환하면 장애를 정상 영업 결과로 오해할 수 있습니다. 그래서 503으로 구분했습니다.",
+  "follow": "기존 주문도 전부 자동으로 들어가나요?",
+  "reply": "이 실습은 이벤트 발행을 활성화한 뒤 승인한 주문을 대상으로 합니다. 과거 내역 이관은 별도 작업입니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/web/LedgerApi.java",
+    "start": 34,
+    "end": 42,
+    "code": "    try {\n        Daily daily = client.get().uri(\"/internal/daily?tenant={tenant}&date={date}\", user.tenant(), date)\n                .retrieve().body(Daily.class);\n        if (daily != null) return daily;\n    } catch (RestClientException unavailable) {\n        // 내부 URL이나 응답 본문을 외부에 노출하지 않는다.\n    }\n    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);\n}"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderStore.java",
+    "start": 66,
+    "end": 72,
+    "code": "if (row.paidAt != null) throw new IllegalStateException(\"이미 승인된 주문입니다.\");\nrow.paidAt = paidAt;\n// 승인·POS 전송 등록·이벤트 원본을 같은 트랜잭션에 기록한다. 네트워크 전송은 커밋 이후 별도 작업이다.\nif (events) {\n    db.sql(\"insert into approval_events(order_id, tenant_id, amount, paid_at) values (?, ?, ?, ?)\")\n            .params(id, tenant, row.amount, java.sql.Timestamp.from(paidAt)).update();\n}"
+   }
+  ],
+  "v": {
+   "path": "scripts/verify-lab.mjs",
+   "start": 57,
+   "end": 67,
+   "label": "verify-lab.mjs · 57행"
+  },
+  "num": 10,
+  "id": 21,
+  "lesson": "10_MSA_서비스_분리.html"
+ },
+ {
+  "cat": "이벤트·관측",
+  "q": "Kafka에 발행했는데 왜 다시 발행될 수 있나요?",
+  "ans": "DB에 이벤트를 먼저 남기고 브로커 확인을 받은 후 발행 완료 시각을 기록합니다. 브로커는 받았지만 완료 기록 전에 서버가 종료되면 같은 이벤트가 다시 선택될 수 있습니다.",
+  "why": "send가 반환하는 결과를 기다린 뒤 UPDATE를 실행합니다. 두 동작 사이에 장애가 생기는 지점을 생각하면 됩니다.",
+  "follow": "이 구조에서 무엇을 보장하나요?",
+  "reply": "미처리 이벤트를 다시 시도할 수 있게 했습니다. 중복 수신 가능성을 전제로 소비자에서도 대조합니다.",
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/scheduling/ApprovalPublisher.java",
+    "start": 54,
+    "end": 60,
+    "code": "with due as (\n    select order_id from approval_events where published_at is null and retry_at <= now()\n    order by retry_at,order_id limit 1 for update skip locked\n)\nupdate approval_events e set retry_at=now()+interval '20 seconds',attempts=attempts+1\nfrom due where e.order_id=due.order_id\nreturning e.tenant_id,e.order_id,e.amount,e.paid_at,e.attempts"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/scheduling/ApprovalPublisher.java",
+    "start": 64,
+    "end": 72,
+    "code": "var pending = next.get();\nvar event = pending.event();\ntry {\n    producer().send(new ProducerRecord<>(\"order.approved.v1\", event.orderId().toString(),\n            json.writeValueAsString(event))).get(12, TimeUnit.SECONDS);\n    db.sql(\"update approval_events set published_at=now() where order_id=? and attempts=?\")\n            .params(event.orderId(), pending.attempt()).update();\n} catch (InterruptedException interrupted) {\n    Thread.currentThread().interrupt();"
+   }
+  ],
+  "v": {
+   "path": "scripts/verify-lab.mjs",
+   "start": 60,
+   "end": 67,
+   "label": "verify-lab.mjs · 60행"
+  },
+  "num": 11,
+  "id": 22,
+  "lesson": "11_Kafka_이벤트_처리.html"
+ },
+ {
+  "cat": "이벤트·관측",
+  "q": "같은 이벤트인데 금액이 다르면 어떻게 하나요?",
+  "ans": "매장과 주문 ID로 중복 저장을 막고 이미 있는 행이면 금액과 승인 시각을 비교합니다. 동일하면 기존 집계를 유지하고 내용이 충돌하거나 형식이 잘못된 이벤트는 검토 대상으로 분리합니다.",
+  "why": "충돌한 이벤트가 원래 금액을 덮어쓰면 매출도 바뀝니다. 최초 행과 거절 기록을 각각 확인합니다.",
+  "follow": "오류 이벤트를 또 읽으면요?",
+  "reply": "브로커 위치 정보를 기준으로 거절 행을 중복 등록하지 않도록 했습니다.",
+  "src": [
+   {
+    "path": "ledger/src/main/java/io/github/ryucho7/ledger/ApprovalConsumer.java",
+    "start": 52,
+    "end": 60,
+    "code": "}\nvar paid = Timestamp.from(event.paidAt());\nint added = db.sql(\"insert into receipts(tenant_id,order_id,amount,paid_at) values (?,?,?,?) on conflict do nothing\")\n        .params(event.tenant(), event.orderId(), event.amount(), paid).update();\nif (added == 0 && !db.sql(\"\"\"\n        select exists(select 1 from receipts where tenant_id=? and order_id=? and amount=? and paid_at=?)\n        \"\"\").params(event.tenant(), event.orderId(), event.amount(), paid).query(Boolean.class).single()) {\n    reject(message, \"CONFLICT\");\n}"
+   },
+   {
+    "path": "ledger/src/main/java/io/github/ryucho7/ledger/ApprovalConsumer.java",
+    "start": 63,
+    "end": 67,
+    "code": "/** 잘못된 한 건이 다음 주문을 막지 않도록 별도 검토 대상으로 남긴다. */\nprivate void reject(ConsumerRecord<String,String> message, String reason) {\n    db.sql(\"insert into rejected_events values (?,?,?) on conflict do nothing\")\n            .params(message.partition(), message.offset(), reason).update();\n}"
+   }
+  ],
+  "v": {
+   "path": "ledger/src/test/java/io/github/ryucho7/ledger/ApprovalConsumerTest.java",
+   "start": 44,
+   "end": 53,
+   "label": "ApprovalConsumerTest.java · 44행"
+  },
+  "num": 11,
+  "id": 23,
+  "lesson": "11_Kafka_이벤트_처리.html"
+ },
+ {
+  "cat": "이벤트·관측",
+  "q": "한 요청의 지연과 전체 지연은 어떻게 구분하나요?",
+  "ans": "개별 집계 요청은 traceparent를 전달해 Jaeger에서 주문과 집계 서비스의 구간을 추적합니다. 여러 요청의 변화는 Prometheus로 봅니다. 확인용 요청 전후에 카운터가 늘었는지도 검사합니다.",
+  "why": "이전 실험에서 남은 지표만 보고 이번 요청이 정상 수집됐다고 판단하지 않도록 기준값을 저장합니다.",
+  "follow": "Trace가 하나 보이면 성능도 정상인가요?",
+  "reply": "그 요청이 통과한 경로만 알 수 있습니다. 전체 지연 분포와 오류, 요청 수를 같은 시간 범위로 같이 봐야 합니다.",
+  "src": [
+   {
+    "path": "scripts/monitor.mjs",
+    "start": 15,
+    "end": 22,
+    "code": "const baseline=Number((await query(count))[0]?.value[1] ?? 0);\nconst trace = randomBytes(16).toString('hex');\nconst parent = '00-'+trace+'-'+randomBytes(8).toString('hex')+'-01';\nconst request = await fetch(api+'/v2/ledger?date=2000-01-01', {\n    headers:{'X-Demo-Key':operator,traceparent:parent},signal:AbortSignal.timeout(8000)});\nassert.equal(request.status,200);\nawait request.arrayBuffer();\nconst detail = 'http://127.0.0.1:18109/api/traces/'+trace;"
+   },
+   {
+    "path": "scripts/monitor.mjs",
+    "start": 42,
+    "end": 47,
+    "code": "const [up,...samples] = await Promise.all(['up{job=~\"orders|ledger\"}',...names].map(query));\nconst values=samples.map(rows=>Number(rows[0]?.value[1]));\nif (up.length===2 && up.every(x=>x.value[1]==='1') &&\n    values.every(Number.isFinite) && values[2]>baseline && values[3]>0) {\n    names.forEach((name,index)=>console.log(name,values[index]));\n    collected=true;"
+   }
+  ],
+  "v": {
+   "path": "scripts/monitor.mjs",
+   "start": 26,
+   "end": 33,
+   "label": "monitor.mjs · 26행"
+  },
+  "num": 12,
+  "id": 24,
+  "lesson": "12_APM과_서비스_모니터링.html"
+ },
+ {
+  "cat": "매출·성능",
+  "q": "복합 인덱스를 왜 그 순서로 만들었나요?",
+  "ans": "매장을 등호로 고정한 뒤 승인 시각 범위를 조회하므로 tenant_id, paid_at 순서로 인덱스를 구성했습니다. 미승인 행은 제외하고 품목 조인에 쓰는 ID를 포함했습니다.",
+  "why": "하루에 여러 매장이 승인한 데이터 중 한 매장의 특정 날짜만 읽는 조건을 실행 계획과 대조했습니다.",
+  "follow": "모든 매출 쿼리에 유리할까요?",
+  "reply": "다른 조회 조건에서는 선택도가 달라집니다. 추가 인덱스의 저장 공간과 쓰기 비용도 측정해야 합니다.",
+  "src": [
+   {
+    "path": "src/main/resources/db/migration/V8__tenant_sales.sql",
+    "start": 1,
+    "end": 3,
+    "code": "-- 승인된 주문만 대상으로 매장과 한국 영업일 구간을 먼저 좁힌다.\n-- 조인에 필요한 주문 ID를 포함한다. 미승인 주문은 인덱스 크기와 쓰기 비용을 늘리지 않는다.\ncreate index orders_tenant_paid_idx on orders(tenant_id, paid_at) include(id) where paid_at is not null;"
+   },
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/adapter/persistence/JpaOrderViews.java",
+    "start": 56,
+    "end": 61,
+    "code": "var paidOrders = p.id.countDistinct();\nvar salesAmount = item.amount.sum();\nreturn query.select(item.sku, paidOrders, salesAmount).from(p).join(p.items, item)\n        .where(p.tenantId.eq(tenant), p.paidAt.goe(from), p.paidAt.lt(until), selectedSku)\n        .groupBy(item.sku).orderBy(item.sku.asc()).fetch().stream()\n        .map(row -> new Sales(row.get(item.sku), row.get(paidOrders), row.get(salesAmount)))"
+   }
+  ],
+  "v": {
+   "path": "scripts/load.mjs",
+   "start": 73,
+   "end": 81,
+   "label": "load.mjs · 73행"
+  },
+  "num": 13,
+  "id": 25,
+  "lesson": "13_부하_테스트와_성능_개선.html"
+ },
+ {
+  "cat": "매출·성능",
+  "q": "13.8% 개선이라는 숫자를 어떻게 검증했나요?",
+  "ans": "로컬 합성 주문 24만 건, 동시 요청 6개로 매장별 매출 API를 측정했습니다. 조건별로 960개 응답을 모아 p95를 계산했습니다. 5.37ms에서 4.63ms로 0.74ms 줄었고 기존 대비 약 13.8%입니다.",
+  "why": "회차마다 준비 요청 60건을 제외하고 240건씩 측정했습니다. 기존과 적용 후를 A와 B로 놓고 ABBA 순서를 두 번 반복했습니다.",
+  "follow": "운영에서도 같은 개선폭이 나올까요?",
+  "reply": "데이터 분포, DB 캐시, 네트워크와 동시성이 달라집니다. 이 수치는 로컬 실험 조건에서만 확인했습니다.",
+  "src": [
+   {
+    "path": "scripts/load.mjs",
+    "start": 57,
+    "end": 61,
+    "code": "function summary({ms,elapsed}) {\n    ms.sort((a,b)=>a-b);\n    const p=f=>round(ms[Math.ceil(ms.length*f)-1]);\n    return {requests:ms.length,p50:p(.50),p95:p(.95),p99:p(.99),rps:round(ms.length*1000/elapsed)};\n}"
+   },
+   {
+    "path": "scripts/load.mjs",
+    "start": 72,
+    "end": 80,
+    "code": "// ABBA 순서를 두 번 실행한다. 각 회차 60회 워밍업 후 측정하며 기본 인덱스와 데이터는 보존한다.\nfor(const mode of ['before','after','after','before','before','after','after','before']) {\n    sql('drop index if exists orders_tenant_paid_idx;'+(mode==='after'?index:''));\n    await measure(60);\n    const plan=JSON.parse(sql(explain))[0].Plan;\n    const result=await measure(samples);\n    const detail={mode,...summary(result),buffers:plan['Shared Hit Blocks']+plan['Shared Read Blocks'],\n        used:JSON.stringify(plan).includes('orders_tenant_paid_idx')};\n    rounds.push(detail);"
+   }
+  ],
+  "v": {
+   "path": "scripts/load.mjs",
+   "start": 44,
+   "end": 53,
+   "label": "load.mjs · 44행"
+  },
+  "num": 13,
+  "id": 26,
+  "lesson": "13_부하_테스트와_성능_개선.html"
+ },
+ {
+  "cat": "빌드·검증",
+  "q": "Gradle 전환 중 가장 구체적인 문제는 무엇이었나요?",
+  "ans": "주문 실행 JAR은 만들어졌지만 테스트 컴파일러가 PostgreSQL 예외 타입을 읽지 못했습니다. 드라이버는 runtimeOnly로 유지하고 테스트 컴파일에만 testCompileOnly를 추가했습니다.",
+  "why": "장바구니 롤백 테스트가 PSQLException.class를 직접 참조합니다. 이 클래스가 어느 시점에 필요한지 구분하는 문제입니다.",
+  "follow": "두 빌드가 같은 결과를 내는지 어떻게 확인했나요?",
+  "reply": "주문 54개와 집계 2개 테스트를 두 도구로 실행하고 JAR 내부의 라이브러리 파일 목록을 비교했습니다. 빌드 속도는 같은 PC에서 준비 회차를 제외하고 비교했습니다.",
+  "src": [
+   {
+    "path": "build.gradle",
+    "start": 71,
+    "end": 75,
+    "code": "annotationProcessor 'jakarta.persistence:jakarta.persistence-api'\n\n// 테스트가 PSQLException 타입을 직접 참조한다. 실행 드라이버는 위 runtimeOnly로 공급한다.\ntestCompileOnly 'org.postgresql:postgresql'\ntestImplementation 'com.tngtech.archunit:archunit:1.4.1'"
+   },
+   {
+    "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+    "start": 442,
+    "end": 447,
+    "code": "void itemFailureRollsBackTheEntireBasket() throws Exception {\n    sql.sql(\"alter table order_items add constraint test_reject_tea check (sku <> 'TEA')\").update();\n    try {\n        assertThatThrownBy(() -> basket(\"failed-line\", TWO_PRODUCTS, 10000))\n                .hasRootCauseInstanceOf(org.postgresql.util.PSQLException.class);\n    } finally {"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 442,
+   "end": 442,
+   "label": "itemFailureRollsBackTheEntireBasket()"
+  },
+  "num": 14,
+  "id": 27,
+  "lesson": "14_Maven에서_Gradle로_전환.html"
+ }
+],id=x=>document.getElementById(x),num=x=>String(x).padStart(2,'0');
+const escapeCode=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const base='https://github.com/Ryucho7/orderflow/blob/b4c5329ad16f23842265e2c408affed35ec3d343/';
+const source=s=>base+s.path+'#L'+s.start+(s.end===s.start?'':'-L'+s.end);
+const local=s=>s.path==='build.gradle'&&false/*mainFlag*/?source(s):'../'+s.path;
+function content(d,print=false){
+ const lesson=d.num===14&&false/*mainFlag*/?base+'docs/주문으로_배우는_백엔드/'+d.lesson:'주문으로_배우는_백엔드/'+d.lesson;
+ return '<div class="answer"><h3>30초 답변 예시</h3><p>'+d.ans+'</p></div><section><h3>소스에서 확인하기</h3><p>'+d.why+'</p>'+
+ d.src.map(s=>'<div class="code"><div class="row"><a href="'+local(s)+'">'+s.path.split('/').at(-1)+'</a><a href="'+source(s)+'">GitHub · '+s.start+'~'+s.end+'행 ↗</a></div><pre><code>'+escapeCode(s.code)+'</code></pre></div>').join('')+
+ '<p class="proof"><b>검증 코드</b> &nbsp;<a href="'+source(d.v)+'">'+d.v.label+'</a></p><div class="links"><a href="'+lesson+'">'+d.num+'단계 학습 자료</a><a href="../'+d.v.path+'">로컬 검증 파일</a></div></section><details '+(print?'open':'')+'><summary>꼬리 질문 · '+d.follow+'</summary><p>'+d.reply+'</p></details>';
+}
+let done=new Set(),stars=new Set(),only=false,practice=false,idx=Number(location.hash.slice(2))||1,visible=[];
+try{const state=JSON.parse(localStorage.getItem('orderflow-interview-v1')||'{}');done=new Set(state.done);stars=new Set(state.stars)}catch{}
+function save(){try{localStorage.setItem('orderflow-interview-v1',JSON.stringify({done:[...done],stars:[...stars]}))}catch{}}
+for(const t of new Set(data.map(d=>d.cat)))id('topic').add(new Option(t,t));
+function updateList(){
+ const term=id('search').value.trim().toLowerCase(),cat=id('topic').value;
+ visible=data.filter(d=>(!only||stars.has(d.id))&&(!cat||d.cat===cat)&&JSON.stringify(d).toLowerCase().includes(term));
+ if(!visible.some(d=>d.id===idx))idx=visible[0]?.id||0;
+ id('list').innerHTML=visible.map(d=>'<button data-q="'+d.id+'" '+(idx===d.id?'aria-current="true"':'')+'><span>'+num(d.id)+'</span>'+d.q+'<i>'+(stars.has(d.id)?'★':'')+(done.has(d.id)?'✓':'')+'</i></button>').join('');
+ id('count').textContent=visible.length+'개 표시 · 복습 '+stars.size+'개';
+ id('status').textContent=done.size+' / '+data.length+'개 완료';id('meter').max=data.length;id('meter').value=done.size;
+ id('empty').hidden=!!idx;id('viewer').hidden=!idx;id('shuffle').disabled=visible.length<2;
+ for(const [key,value] of Object.entries({star:stars.has(idx),done:done.has(idx),practice,starred:only}))id(key).setAttribute('aria-pressed',String(value));
+}
+function select(next,focus=false){
+ idx=next;updateList();if(!idx)return;
+ const d=data[idx-1],pos=visible.indexOf(d);
+ id('badge').textContent=num(idx)+' / '+data.length+'　'+d.cat;
+ id('question').textContent=d.q;id('content').innerHTML=content(d);
+ id('challenger').hidden=!practice;id('content').hidden=practice;
+ id('prev').disabled=pos===0;id('next').disabled=pos===visible.length-1;
+ const active=id('list').querySelector('[aria-current]'),box=id('list');
+ if(active){let off=active.getBoundingClientRect().top-box.getBoundingClientRect().top;if(off<0||off+active.offsetHeight>box.clientHeight)box.scrollTop+=off-box.clientHeight/3}
+ if(focus){id('stage').focus({preventScroll:true});id('stage').scrollIntoView({block:'start'});try{history.replaceState(null,'','#q'+idx)}catch{}}
+}
+id('list').onclick=e=>{let b=e.target.closest('button');if(b)select(+b.dataset.q,true)};
+id('topic').onchange=id('search').oninput=()=>select(idx);
+id('starred').onclick=()=>{only=!only;select(idx)};
+id('practice').onclick=()=>{practice=!practice;select(idx,true)};
+id('reveal').onclick=()=>{id('content').hidden=false;id('challenger').hidden=true;id('stage').focus({preventScroll:true})};
+id('shuffle').onclick=()=>{const options=visible.filter(d=>d.id!==idx);if(options.length)select(options[Math.floor(Math.random()*options.length)].id,true)};
+id('prev').onclick=()=>select(visible[visible.indexOf(data[idx-1])-1].id,true);
+id('next').onclick=()=>select(visible[visible.indexOf(data[idx-1])+1].id,true);
+for(const [name,values] of [['star',stars],['done',done]])id(name).onclick=()=>{values.has(idx)?values.delete(idx):values.add(idx);save();if(only&&name==='star')select(idx);else updateList()};
+id('reset').onclick=()=>{only=false;id('search').value='';id('topic').value='';select(1)};
+// 필터 상태나 답 가리기 설정과 관계없이 인쇄본에는 전체 문답을 싣는다.
+window.onbeforeprint=()=>id('printAll').innerHTML=data.map(d=>'<article><b>OrderFlow · '+num(d.id)+' / '+d.cat+'</b><h2>'+d.q+'</h2>'+content(d,true)+'</article>').join('');
+window.onafterprint=()=>id('printAll').replaceChildren();
+id('paper').onclick=()=>window.print();select(idx);
+</script></body></html>
