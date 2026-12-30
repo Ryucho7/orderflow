@@ -52,6 +52,14 @@ const total=lines=>lines.filter(row=>row.shop===1).reduce((a,r)=>({gross:a.gross
   const expected={gross:before.gross+15500,fee:before.fee+465,net:before.net+15035,count:before.count+1};
   for(let i=0;i<2;i++)assert.deepEqual(total(await get('statement')),expected);
   await event('leave',1,{id:a});
+  // 내부 추적 헤더를 사용해도 직원 주문 결과는 그대로이고 이력에는 전이 시점 행만 남는다.
+  assert.deepEqual(Object.keys(complete.result).sort(),['created','number']);
+  const trace=await get('trace?shop=1&id='+key);
+  assert.equal(trace.points.find(p=>p.action==='wait').stored.status,'대기');
+  assert.equal(trace.points.find(p=>p.action==='seat').stored.seat,2);
+  assert.equal(trace.points.find(p=>p.action==='order').stored.amount,15500);
+  assert.equal(trace.points.find(p=>p.action==='step2').stored.delivered_ms,null);
+  assert.equal(trace.points.find(p=>p.action==='step3').stored.delivered_ms,trace.sale.delivered);
   await event('seat',1,{id:b,seat:2});
   await event('order',1,{...c,id:id()},409);
   assert.equal((await event('order',1,c)).result.created,false);

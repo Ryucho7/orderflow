@@ -46,10 +46,10 @@ public class PublicApplication {
             public JsonNode queue(){return json.valueToTree(waiting.state());}
             public JsonNode tickets(){return json.valueToTree(orders.state());}
             public JsonNode line(Map<String,Object> c){
-                return json.valueToTree(waiting.apply(json.convertValue(c,WaitingApi.Command.class)));
+                return json.valueToTree(waiting.withSnapshot(json.convertValue(c,WaitingApi.Command.class)));
             }
             public JsonNode order(Map<String,Object> c){
-                return json.valueToTree(orders.apply(json.convertValue(c,StreetOrders.Command.class)));
+                return json.valueToTree(orders.withSnapshot(json.convertValue(c,StreetOrders.Command.class)));
             }
         });
     }

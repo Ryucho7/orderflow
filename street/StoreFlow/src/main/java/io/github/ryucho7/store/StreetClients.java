@@ -30,7 +30,9 @@ class StreetClients implements StreetGateway {
     /** 시간 초과는 실패 확정이 아니다. POST는 다시 보내지 않고 호출자가 상태를 읽을 수 있게 한다. */
     private JsonNode call(RestClient client,String path,Object command){
         try{
-            var spec=command==null?client.get().uri(path).retrieve():client.post().uri(path).body(command).retrieve();
+            // 추적용 열은 내부 응답에만 붙인다. 구버전 서비스가 헤더를 무시해도 재요청하지 않는다.
+            var spec=command==null?client.get().uri(path).retrieve():
+                client.post().uri(path).header("X-Street-Trace","1").body(command).retrieve();
             var result=spec.body(JsonNode.class);
             if(result==null||result.isNull())throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
             return result;

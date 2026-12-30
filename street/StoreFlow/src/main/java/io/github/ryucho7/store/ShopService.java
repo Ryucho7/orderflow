@@ -25,14 +25,14 @@ public class ShopService {
     /** 실제 호출에서 고른 업무 필드만 보관한다. 원문, 인증 정보와 멱등 키는 복사하지 않는다. */
     public record Exchange(String target,Map<String,Object> request,Map<String,Object> response){}
     /** 배포 전에 저장한 처리 지점은 api가 없으므로 과거 호출 데이터를 추정하지 않는다. */
-    public record Point(int shop,String id,String action,long at,Exchange api){}
+    public record Point(int shop,String id,String action,long at,Exchange api,Map<String,Object> stored){}
     public record Operation(Object result,List<Point> points){
         /** 손님용 응답은 내부 접수 결과와 다르므로 실제로 조회한 번호·금액·단계로 구분한다. */
         public List<Point> guestPoints(Map<String,Object> reply){
             return points.stream().map(p->{
                 if(!"menu".equals(p.action()))return p;
                 var input=Map.<String,Object>of("type","order","items",p.api().request().get("items"));
-                return new Point(p.shop(),p.id(),p.action(),p.at(),new Exchange("guest",input,reply));
+                return new Point(p.shop(),p.id(),p.action(),p.at(),new Exchange("guest",input,reply),p.stored());
             }).toList();
         }
     }
@@ -109,14 +109,16 @@ public class ShopService {
         if(find(api.tickets().get("orders"),e.shop(),e.id())==null){
             require(shop.accepting(),"지금은 신규 주문을 받지 않아요.");
             for(var item:shop.menu())require(item.available()||e.items().get(item.slot())==0,"품절된 메뉴가 있어요.");
-            points.add(new Point(e.shop(),e.id(),"menu",System.currentTimeMillis(),null));
+            // 접수 당시 읽은 매장 설정이다. 이후 영업 설정을 바꿔도 당시 행을 다시 구성하지 않는다.
+            points.add(new Point(e.shop(),e.id(),"menu",System.currentTimeMillis(),null,
+                Map.of("accepting",shop.accepting(),"auto",shop.auto(),"revision",shop.revision())));
             if(table){
                 var v=find(api.queue().get("queue"),e.shop(),visit);
                 require(v!=null&&v.get("seat").asInt()==seat&&v.get("status").asText().equals("이용 중"),"테이블 이용이 끝났어요.");
                 var selected=Map.<String,Object>of("shop",e.shop(),"seat",v.get("seat"),"status",v.get("status"),
                     "number",v.path("number"),"people",v.path("people"));
                 points.add(new Point(e.shop(),e.id(),"occupied",System.currentTimeMillis(),
-                    new Exchange("queueRead",Map.of(),selected)));
+                    new Exchange("queueRead",Map.of(),selected),null));
             }
         }
         cmd.putAll(Map.of("channel",e.channel(),"items",e.items(),"prices",shop.menu().stream().map(Item::price).toList(),
@@ -127,7 +129,24 @@ public class ShopService {
     /** 매장 행 잠금으로 영업 설정과 신규 접수의 순서를 결정한다. 외부 서비스 커밋은 해당 서비스가 소유한다. */
     @Transactional(timeout=12)
     public Object apply(Event e){
-        return execute(e,new ArrayList<>(),new HashMap<>());
+        return businessResult(execute(e,new ArrayList<>(),new HashMap<>()));
+    }
+
+    /** 기존 event.result 계약에 내부 추적용 열을 노출하지 않는다. */
+    private Object businessResult(Object result){
+        if(result instanceof JsonNode value&&value.has("stored"))
+            return ((com.fasterxml.jackson.databind.node.ObjectNode)value).deepCopy().without("stored");
+        return result;
+    }
+
+    /** 임의 필드와 주문·방문 키는 이력에 복사하지 않는다. SQL NULL과 기록 부재도 구분한다. */
+    private Map<String,Object> snapshot(JsonNode row){
+        if(!row.isObject())return null;
+        var fields=new TreeMap<String,Object>();
+        for(String k:List.of("shop","number","channel","seat","items","qty","amount","auto","start_ms",
+                "created_ms","delivered_ms","step","people","status"))
+            if(row.has(k)&&row.get(k).isValueNode())fields.put(k,row.get(k));
+        return fields;
     }
 
     /** 커밋한 신규 요청과 진행 전이만 내보낸다. 중복 재조회가 새 처리처럼 보이지 않도록 한다. */
@@ -147,12 +166,13 @@ public class ShopService {
                 var input=new TreeMap<String,Object>();
                 input.put("type",e.type());input.put("shop",e.shop());input.put("channel",e.channel());input.put("items",e.items());
                 if(e.seat()!=null)input.put("seat",e.seat());
-                points.set(0,new Point(e.shop(),e.id(),"menu",menu.at(),new Exchange("event",input,response)));
+                points.set(0,new Point(e.shop(),e.id(),"menu",menu.at(),new Exchange("event",input,response),menu.stored()));
             }
             String target=Set.of("wait","call","seat","leave").contains(action)?"queue":"orders";
-            points.add(new Point(e.shop(),e.id(),action,System.currentTimeMillis(),new Exchange(target,request,response)));
+            points.add(new Point(e.shop(),e.id(),action,System.currentTimeMillis(),new Exchange(target,request,response),
+                snapshot(value.path("stored"))));
         }else points.clear();
-        return new Operation(result,points);
+        return new Operation(businessResult(result),points);
     }
 
     private Object execute(Event e,List<Point> points,Map<String,Object> cmd){

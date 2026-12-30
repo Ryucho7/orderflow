@@ -1,6 +1,7 @@
 package io.github.ryucho7.waiting;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,5 +75,15 @@ public class WaitingApi {
         }
         db.update("update line_state set seq=?,revision=revision+1 where shop=?",seq,shop);
         return new Result(true,v==null?seq:v.number());
+    }
+
+    /** 기존 대기 API와 같은 잠금 범위에서 선택한 방문만 읽어 등록과 호출, 착석 직후 상태를 구별한다. */
+    @PostMapping(value="/queue",headers="X-Street-Trace=1")
+    @Transactional(timeout=5)
+    public Map<String,Object> withSnapshot(@RequestBody Command c){
+        var result=apply(c);
+        if(!result.created())return Map.of("created",false,"number",result.number());
+        var row=db.queryForMap("select number,people,status,seat from visit where shop=? and id=?",c.shop(),c.id());
+        return Map.of("created",true,"number",result.number(),"stored",row);
     }
 }

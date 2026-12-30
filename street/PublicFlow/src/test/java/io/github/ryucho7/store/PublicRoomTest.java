@@ -40,7 +40,9 @@ class PublicRoomTest {
         event("seat",visit,"seat",2);
         assertEquals("이용 중",state.at("/queue/0/status").asText());
         var fields=new Object[]{"seat",2,"visit",visit,"channel","table","items",List.of(1,0,0,0,1,0)};
-        assertTrue(event("order",order,fields).at("/result/created").asBoolean());
+        var receipt=event("order",order,fields).get("result");
+        assertTrue(receipt.path("created").asBoolean());
+        assertEquals(2,receipt.size());
         assertFalse(event("order",order,fields).at("/result/created").asBoolean());
         // 대기·호출·착석과 판매·점유 확인·주문 접수는 각각 한 번만 기록한다.
         var history=call("trace","shop",1,"id",order,"points",points).get("reply");
@@ -65,6 +67,24 @@ class PublicRoomTest {
         event("leave",visit);
         var done=call("trace","shop",1,"id",order,"points",points).get("reply");
         assertEquals(10,done.get("points").size());
+        // 완료 후에도 등록·호출·착석과 POS의 이전 상태를 최신 행으로 덮어쓰지 않는다.
+        var snapshots=done.get("points");
+        assertEquals("대기",snapshots.at("/0/stored/status").asText());
+        assertEquals("호출",snapshots.at("/1/stored/status").asText());
+        assertEquals("이용 중",snapshots.at("/2/stored/status").asText());
+        assertEquals("퇴장",snapshots.at("/9/stored/status").asText());
+        assertEquals(15500,snapshots.at("/5/stored/amount").asInt());
+        assertTrue(snapshots.at("/5/stored/delivered_ms").isNull());
+        for(int i=0;i<=3;i++){
+            var row=snapshots.get(5+i).get("stored");
+            assertEquals(i,row.get("step").asInt());
+            assertFalse(row.has("id")||row.has("visit"));
+        }
+        assertEquals(done.at("/sale/delivered"),snapshots.at("/8/stored/delivered_ms"));
+        // 100회 방문에 수동 주문 100건을 모두 처리한 경우에도 세션 메타데이터 공간을 남긴다.
+        int sample=json.writeValueAsBytes(snapshots).length+json.writeValueAsBytes(state.get("orders")).length+
+            json.writeValueAsBytes(state.get("queue")).length;
+        assertTrue(100*sample<380000,"최대 장부 크기 확인 필요");
         assertEquals(2,done.at("/points/8/api/request/step").intValue());
         assertEquals("confirmed",done.get("settlement").asText());
         assertEquals(15035,done.at("/sale/net").asInt());
@@ -92,6 +112,9 @@ class PublicRoomTest {
         assertEquals(3,result.get("reply").size());
         assertEquals("guest",result.at("/points/0/api/target").asText());
         assertEquals(result.get("reply"),result.at("/points/0/api/response"));
+        assertTrue(result.at("/points/0/stored/accepting").asBoolean());
+        assertEquals(4200,result.at("/points/1/stored/amount").asInt());
+        assertEquals(11300,result.at("/points/1/stored/delivered_ms").asLong()-result.at("/points/1/stored/start_ms").asLong());
         assertEquals(0,call("guest","shop",0,"type","order","id",order,"items",items).get("points").size());
         var old=List.of(Map.of("shop",0,"action","order","at",1L,"id",order));
         var trace=call("trace","shop",0,"id",order,"points",old);

@@ -3,6 +3,7 @@ package io.github.ryucho7.orderflow.street;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -105,6 +106,19 @@ public class StreetOrders {
             """,shop,c.id(),last+1,c.channel(),c.seat(),c.visit(),items,qty,amount,c.auto(),start,now,c.auto()?start+11300:null);
         db.update("update street.serial set number=number+1,revision=revision+1 where shop=?",shop);
         return new Result(true,last+1);
+    }
+
+    /** 매장 내부 추적 요청만 같은 트랜잭션에서 기록 직후의 열을 읽는다. 기존 POST 응답은 유지한다. */
+    @PostMapping(value="/orders",headers="X-Street-Trace=1")
+    @Transactional(timeout=5)
+    public Map<String,Object> withSnapshot(@RequestBody Command c){
+        // apply의 발급 행 잠금이 풀리기 전에 읽어 뒤따르는 POS 변경과 섞이지 않게 한다.
+        var result=apply(c);
+        if(!result.created()||"seal".equals(c.type()))return Map.of("created",result.created(),"number",result.number());
+        var row=db.queryForMap("order".equals(c.type())?
+            "select shop,number,channel,seat,items,qty,amount,auto,start_ms,created_ms,delivered_ms,step from street.receipt where shop=? and id=?":
+            "select step,start_ms,delivered_ms from street.receipt where shop=? and id=?",c.shop(),c.id());
+        return Map.of("created",true,"number",result.number(),"stored",row);
     }
 
     /** 정산 서비스는 전달 완료 시각이 지난 건만 조회한다. 예약된 시각은 완료로 간주하지 않는다. */
