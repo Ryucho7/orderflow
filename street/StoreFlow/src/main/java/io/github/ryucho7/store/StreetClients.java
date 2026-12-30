@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** WaitingFlow, OrderFlow, SettlementFlow를 배포 시 지정한 내부 주소로만 호출한다. */
 @Component
-class StreetClients {
+class StreetClients implements StreetGateway {
     private final RestClient waiting,orders,book;
     StreetClients(@Value("${street.waiting}") String line,@Value("${street.orders}") String order,
                   @Value("${street.settlement}") String settlement,@Value("${street.wait-key}") String wk,
@@ -39,9 +39,9 @@ class StreetClients {
             throw new ResponseStatusException(status==409?HttpStatus.CONFLICT:status==400?HttpStatus.BAD_REQUEST:HttpStatus.BAD_GATEWAY);
         }catch(RestClientException e){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);}
     }
-    JsonNode queue(){return call(waiting,"/queue",null);}
-    JsonNode tickets(){return call(orders,"/orders",null);}
+    public JsonNode queue(){return call(waiting,"/queue",null);}
+    public JsonNode tickets(){return call(orders,"/orders",null);}
     JsonNode statement(){return call(book,"/statement",null);}
-    JsonNode line(Map<String,Object> command){return call(waiting,"/queue",command);}
-    JsonNode order(Map<String,Object> command){return call(orders,"/orders",command);}
+    public JsonNode line(Map<String,Object> command){return call(waiting,"/queue",command);}
+    public JsonNode order(Map<String,Object> command){return call(orders,"/orders",command);}
 }

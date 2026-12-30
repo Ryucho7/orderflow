@@ -12,8 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ShopService {
     private final JdbcTemplate db;
-    private final StreetClients api;
-    public ShopService(JdbcTemplate db,StreetClients api){this.db=db;this.api=api;}
+    private final StreetGateway api;
+    public ShopService(JdbcTemplate db,StreetGateway api){this.db=db;this.api=api;}
 
     public record Item(int slot,String name,int price,boolean available){}
     public record Shop(int id,String name,boolean auto,boolean accepting,long revision,List<Item> menu){}

@@ -1,0 +1,2 @@
+// 공개 상점가 전용 배포 단위다. 기존 서비스의 실행 JAR과 분리한다.
+rootProject.name='publicflow'

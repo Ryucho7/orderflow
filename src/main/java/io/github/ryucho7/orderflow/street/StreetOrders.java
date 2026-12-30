@@ -66,13 +66,14 @@ public class StreetOrders {
         }
         if(c.type().equals("advance")){
             check(c.step()!=null&&c.step()>=0&&c.step()<3);
-            var updated=db.query("""
+            // 발급 행과 영수증의 잠금이 트랜잭션이 끝날 때까지 유지되어 같은 단계가 두 번 진행되지 않는다.
+            int updated=db.update("""
                 update street.receipt set step=step+1,start_ms=?,delivered_ms=case when step=2 then ? end
-                where shop=? and id=? and not auto and step=? returning number
-                """,(rs,i)->rs.getInt(1),now,now,shop,c.id(),c.step());
-            require(updated.size()==1);
+                where shop=? and id=? and not auto and step=?
+                """,now,now,shop,c.id(),c.step());
+            require(updated==1);
             db.update("update street.serial set revision=revision+1 where shop=?",shop);
-            return new Result(true,updated.getFirst());
+            return new Result(true,db.queryForObject("select number from street.receipt where shop=? and id=?",Integer.class,shop,c.id()));
         }
         check(c.type().equals("order")&&c.channel()!=null&&CHANNELS.contains(c.channel())&&c.auto()!=null);
         check(c.items()!=null&&c.items().size()==6&&c.prices()!=null&&c.prices().size()==6);

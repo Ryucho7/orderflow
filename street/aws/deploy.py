@@ -5,6 +5,7 @@ import json
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+import spring
 
 NAME = 'ryucho7-street-3d'
 REGION = 'ap-southeast-2'
@@ -12,8 +13,8 @@ HERE = Path(__file__).resolve().parent
 TAG = {'Key':'Project','Value':NAME}
 
 
-def template(menu):
-    """함수에는 방별 임시 테이블의 단건 읽기와 쓰기만 허용한다."""
+def template(menu,version):
+    """방별 단건 읽기·쓰기와 검증된 상점가 Spring 버전 호출만 허용한다."""
     code = menu.split('if(typeof module!==')[0] + '\n' + (HERE/'room.cjs').read_text(encoding='utf-8')
     resources = {}
 
@@ -31,9 +32,11 @@ def template(menu):
     add('ServiceRole','IAM::Role',AssumeRolePolicyDocument={'Version':'2012-10-17','Statement':[
         dict(Effect='Allow',Principal={'Service':'lambda.amazonaws.com'},Action='sts:AssumeRole')]},
         Policies=[dict(PolicyName='TemporaryRooms',PolicyDocument={'Version':'2012-10-17','Statement':[
-            dict(Effect='Allow',Action=['dynamodb:GetItem','dynamodb:PutItem'],Resource=arn('Rooms'))]})])
-    add('Guest','Lambda::Function',Runtime='nodejs22.x',Handler='index.handler',Timeout=6,
-        MemorySize=256,Role=arn('ServiceRole'),Code={'ZipFile':code},Environment={'Variables':{'ROOMS':table}})
+            dict(Effect='Allow',Action=['dynamodb:GetItem','dynamodb:PutItem'],Resource=arn('Rooms')),
+            dict(Effect='Allow',Action=['lambda:InvokeFunction'],Resource=version)]})])
+    add('Guest','Lambda::Function',Runtime='nodejs22.x',Handler='index.handler',Timeout=7,
+        MemorySize=256,Role=arn('ServiceRole'),Code={'ZipFile':code},
+        Environment={'Variables':{'ROOMS':table,'SPRING_VERSION':version}})
     api=add('Public','ApiGatewayV2::Api',Name=NAME,ProtocolType='HTTP',
             CorsConfiguration=dict(AllowOrigins=['https://ryucho7.github.io','http://127.0.0.1:4188','http://127.0.0.1:14188'],
                                    AllowMethods=['POST'],AllowHeaders=['content-type'],MaxAge=600))
@@ -54,9 +57,9 @@ def main():
     parser.add_argument('--apply',action='store_true')
     parser.add_argument('--menu',type=Path,default=HERE.parents[2]/'ryucho7.github.io/cafe-3d/shops.js')
     args=parser.parse_args()
-    body=json.dumps(template(args.menu.read_text(encoding='utf-8')),ensure_ascii=False)
+    menu=args.menu.read_text(encoding='utf-8')
     if not args.apply:
-        print('검토용 템플릿 크기',len(body.encode()))
+        print('검토용 템플릿 크기',len(json.dumps(template(menu,'preview')).encode()))
         return
     session=boto3.Session(profile_name='ryucho7-lab',region_name=REGION)
     cfg=Config(ignore_configured_endpoint_urls=True,retries={'total_max_attempts':1})
@@ -68,6 +71,9 @@ def main():
         raise ValueError('개인 실습 계정 확인 필요')
     # 기존 체험 API가 있는 개인 환경에서만 새 스택을 만든다.
     session.client('apigatewayv2',config=cfg).get_api(ApiId='gdwnnq5393')
+    version=spring.release(cfn)
+    spring.check(session.client('lambda',config=cfg),version)
+    body=json.dumps(template(menu,version),ensure_ascii=False)
     params=dict(StackName=NAME,TemplateBody=body,Capabilities=['CAPABILITY_IAM'],Tags=[TAG])
     try:
         current=cfn.describe_stacks(StackName=NAME)['Stacks'][0]

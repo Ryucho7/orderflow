@@ -13,8 +13,29 @@ class Table {
     }else return {Item:item};
   }
 }
+// 업무 코드는 PublicRoomTest에서 검증하고 여기서는 함수 경계와 장애 격리만 모의한다.
+let fail=false;
+class Spring {
+  async send(cmd){
+    if(fail)return {StatusCode:200,FunctionError:'Unhandled'};
+    const data=JSON.parse(cmd.input.Payload);
+    assert.ok(!data.secret&&!data.token);
+    const db=data.db||{orders:[],revision:0};
+    const prior=db.orders.find(o=>o.id===data.id);
+    let result={db};
+    if(data.op==='guest'){
+      if(prior&&prior.items.join()!==data.items.join())result={status:409,error:'수량 확인'};
+      else{
+        if(!prior){db.orders.push({id:data.id,items:data.items});db.revision++}
+        result.reply={sum:7700};
+      }
+    }
+    return {StatusCode:200,Payload:Buffer.from(JSON.stringify(result))};
+  }
+}
 const fn={};
-new Function('exports','require',menu+'\n'+source)(fn,k=>k==='node:crypto'?require(k):{DynamoDBClient:Table,GetItemCommand:Get,PutItemCommand:Put});
+new Function('exports','require',menu+'\n'+source)(fn,k=>k==='node:crypto'?require(k):{
+  DynamoDBClient:Table,GetItemCommand:Get,PutItemCommand:Put,LambdaClient:Spring,InvokeCommand:Get});
 const room='f'.repeat(32),secret='0'.repeat(64),id='1'.repeat(32),items=[1,1,0,0,0,0];
 async function post(body,status=200,local=false){
   const res=await fn.handler({rawPath:'/street/v1',requestContext:{http:{method:'POST'}},body:JSON.stringify({room,...body}),
@@ -39,6 +60,9 @@ async function post(body,status=200,local=false){
       assert.equal((await post({...guest,type:'status'})).number,135);
     }else{
       assert.equal(results[0].sum,7700);
+      fail=true;
+      await post({...guest,id:'3'.repeat(32)},503);
+      fail=false;
       assert.equal((await post({op:'state',secret})).db.orders.length,1);
     }
   }

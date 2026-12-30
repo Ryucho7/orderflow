@@ -24,28 +24,14 @@ function state(room,id,now){
   const links=room.guests.map((k,i)=>home+'/cafe-3d/guest.html#'+id+'.'+i+'.'+k);
   return {db:room.db,links,now,expires:room.expires};
 }
-// 직원만 설정을 변경한다. 주문 금액은 배포본에 포함한 메뉴로 다시 계산한다.
-function apply(db,c,now){
-  yes(c&&key(c.id)&&[0,1].includes(c.shop)&&typeof c.type==='string');
+// 로컬 중계 장부에만 임시 요청을 넣는다. 공개판의 영수증은 전부 Spring에서 발급한다.
+function enqueue(db,c,now){
   const s=db.shops[c.shop];
-  if(c.type==='available'||c.type==='accepting'){
-    yes(typeof c.enabled==='boolean');
-    if(c.type==='available'){
-      yes(Number.isInteger(c.slot)&&c.slot>=0&&c.slot<6);
-      s.menu[c.slot].available=c.enabled;
-    }else s.accepting=c.enabled;
-    s.revision++;db.revision++;return {created:true};
-  }
-  if(c.type==='order'){
-    yes(typeof c.channel==='string'&&Object.hasOwn(Town.channels,c.channel));
-    checkItems(c.items);
-    if(!db.orders.some(o=>o.shop===c.shop&&o.id===c.id)){
-      yes(db.orders.length<100,409,'체험 장부가 가득 찼어요.');
-      yes(s.accepting&&c.items.every((n,i)=>!n||s.menu[i].available),409,'품절 또는 접수 중지 상태예요.');
-    }
-  }
-  if(c.type==='wait'&&!db.queue.some(w=>w.id===c.id&&w.shop===c.shop))yes(db.queue.length<100,409,'대기 장부가 가득 찼어요.');
-  try{return Town.apply(db,c,now)}catch(e){yes(false,409,e.message)}
+  yes(db.orders.length<100,409,'체험 장부가 가득 찼어요.');
+  yes(s.accepting&&c.items.every((n,i)=>!n||s.menu[i].available),409,'품절 또는 접수 중지 상태예요.');
+  const sum=c.items.reduce((total,n,i)=>total+n*s.menu[i].price,0);
+  const o={id:c.id,shop:c.shop,channel:'qr',items:c.items,sum,stage:-1,created:now};
+  db.orders.push(o);db.revision++;return o;
 }
 // 로컬 체험에서는 브라우저가 Spring으로 보낸 뒤 원장 조회로 확인한 결과만 손님에게 보여준다.
 function sync(room,c,now){
@@ -71,19 +57,45 @@ function sync(room,c,now){
   if(!room.seen||now-room.seen>15000){room.seen=now;db.revision++}
   return db.orders.filter(o=>!o.denied&&o.stage!==3);
 }
-function statement(db,now){
-  const result=new Map();
-  for(const o of db.orders.filter(o=>Town.status(o,now)===3)){
-    const day=new Date(o.at+(o.auto?11300:0)+32400000).toISOString().slice(0,10);
-    const id=o.shop+day,r=result.get(id)||{shop:o.shop,day,count:0,gross:0,fee:0};
-    r.count++;r.gross+=o.sum;r.fee+=Math.floor(o.sum*3/100);r.net=r.gross-r.fee;result.set(id,r);
+// 브라우저의 권한은 입구에서 검사하고 직원 키, 손님 키, 주소는 Java 함수로 넘기지 않는다.
+const {LambdaClient,InvokeCommand}=require('@aws-sdk/client-lambda');
+const spring=new LambdaClient({maxAttempts:1});
+async function run(room,c,now,source,fresh){
+  const guest=c.op==='guest';
+  if(guest)yes(source===home&&[0,1].includes(c.shop)&&c.token===room.guests[c.shop],403);
+  else yes(c.secret===room.secret&&room.relay===local.includes(source),403);
+  if(room.relay)return relay(room,c,now);
+  yes(['guest','event','open','state','statement'].includes(c.op));
+  if(guest){
+    yes(['order','catalog','status'].includes(c.type));
+    if(c.type!=='catalog')yes(key(c.id));
+    if(c.type==='order')checkItems(c.items);
   }
-  return [...result.values()];
+  if(c.op==='event')yes(c.event&&typeof c.event==='object'&&key(c.event.id)&&[0,1].includes(c.event.shop));
+  const input={db:fresh?null:room.db,op:c.op};
+  if(guest)Object.assign(input,{shop:c.shop,type:c.type,id:c.id,items:c.items});
+  if(c.op==='event')input.event=c.event;
+  // 동기 결과를 받지 못한 경우 기존 장부를 그대로 유지한다. JavaScript 주문 처리로 우회하지 않는다.
+  const res=await spring.send(new InvokeCommand({FunctionName:process.env.SPRING_VERSION,
+    InvocationType:'RequestResponse',Payload:Buffer.from(JSON.stringify(input))}));
+  yes(res.StatusCode===200&&!res.FunctionError,503);
+  const data=JSON.parse(Buffer.from(res.Payload).toString());
+  if([400,404,409].includes(data.status))yes(false,data.status,data.error);
+  yes(!data.status,503);
+  if(data.db){
+    yes(Number.isSafeInteger(data.db.revision)&&data.db.revision>=room.db.revision,503);
+    room.db=data.db;
+  }
+  if(guest||c.op==='statement'){
+    yes(data.reply&&(!(guest&&c.type==='order')||data.db),503);
+    return data.reply;
+  }
+  yes(data.db,503);
+  return {...state(room,c.room,Date.now()),result:data.result};
 }
-function run(room,c,now,source){
+function relay(room,c,now){
   const db=room.db;
   if(c.op==='guest'){
-    yes(source===home&&[0,1].includes(c.shop)&&c.token===room.guests[c.shop],403);
     const s=db.shops[c.shop];
     if(c.type==='catalog')return s;
     yes(key(c.id)&&['status','order'].includes(c.type));
@@ -92,27 +104,18 @@ function run(room,c,now,source){
       checkItems(c.items);
       if(o)yes(o.items.join()===c.items.join(),409,'같은 번호에 다른 메뉴를 담을 수 없어요.');
       else{
-        if(room.relay)yes(room.seen&&now-room.seen<45000,409,'매장 PC의 연결을 먼저 확인해 주세요.');
-        apply(db,{type:'order',channel:'qr',id:c.id,shop:c.shop,items:c.items},now);
-        o=db.orders.at(-1);
-        if(room.relay){delete o.number;o.stage=-1}
+        yes(room.seen&&now-room.seen<45000,409,'매장 PC의 연결을 먼저 확인해 주세요.');
+        o=enqueue(db,c,now);
       }
     }
     yes(o,404,'아직 접수 내역이 없어요.');
     yes(!o.denied,409,'매장이 주문을 받지 못했어요. 메뉴를 다시 확인해 주세요.');
-    if(room.relay&&!o.number)return {pending:true};
-    return {number:o.number,sum:o.sum,stage:room.relay?o.stage:Town.status(o,now)};
+    if(!o.number)return {pending:true};
+    return {number:o.number,sum:o.sum,stage:o.stage};
   }
-  yes(c.secret===room.secret&&room.relay===local.includes(source),403);
-  if(room.relay){
-    yes(['open','sync'].includes(c.op));
-    const active=sync(room,c,now);
-    return {links:state(room,c.room,now).links,active,expires:room.expires};
-  }
-  if(c.op==='statement')return statement(db,now);
-  yes(['open','state','event'].includes(c.op));
-  const result=c.op==='event'?apply(db,c.event,now):undefined;
-  return {...state(room,c.room,now),result};
+  yes(['open','sync'].includes(c.op));
+  const active=sync(room,c,now);
+  return {links:state(room,c.room,now).links,active,expires:room.expires};
 }
 exports.handler=async event=>{
   try{
@@ -130,7 +133,7 @@ exports.handler=async event=>{
       const room=Item?JSON.parse(Item.data.S):open(c,now);
       yes(now<room.expires*1000,410,unavailable);
       const version=room.db.revision;
-      const result=run(room,c,now,source);
+      const result=await run(room,c,now,source,!Item);
       if(!Item||version!==room.db.revision){
         try{
           await client.send(new PutItemCommand({TableName,Item:{id,data:{S:JSON.stringify(room)},ttl:{N:String(room.expires)},rev:{N:String(room.db.revision)}},
@@ -138,7 +141,9 @@ exports.handler=async event=>{
             ...(Item?{ExpressionAttributeValues:{':old':{N:String(version)}}}:{})}));
         }catch(e){if(e.name==='ConditionalCheckFailedException')continue;throw e}
       }
-      return response(200,result);
+      const answer=response(200,result);
+      if(!room.relay)answer.headers['x-street-engine']='spring-boot';
+      return answer;
     }
     return response(503,{error:'같은 번호로 다시 확인해 주세요.'});
   }catch(e){
