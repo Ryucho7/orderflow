@@ -94,7 +94,7 @@ OrderFlow와 [SettlementFlow](https://github.com/Ryucho7/settlementflow)를 별�
 
 [12-3 실제 API](docs/주문으로_배우는_백엔드/12-3_실제_API_연결.html) · [12-4 방문자 분리](docs/주문으로_배우는_백엔드/12-4_방문자_분리와_자동_삭제.html) · [13 CloudWatch](docs/주문으로_배우는_백엔드/13_AWS_모니터링과_장애_대응.html) · [13-1 무중단 전환 실습](docs/주문으로_배우는_백엔드/13-1_무중단_전환과_복구.html)
 
-공개 API는 HTTP API Gateway와 VPC Lambda가 주문 생성·합계, 정산 집계·보류 내역만 중계합니다. 기존 주문 API의 인증 키는 브라우저에서 사용하지 않습니다. 대시보드는 요청, 응답 시간, Lambda, EC2 지표를 표시합니다. 경보는 콘솔에서 확인합니다.
+공개 API는 HTTP API Gateway와 VPC Lambda가 주문 생성·합계, 합성 정산 집계·보류 내역과 방문자별 체험 정산·마감·환불만 중계합니다. 기존 주문 API의 인증 키는 브라우저에서 사용하지 않습니다. 대시보드는 요청, 응답 시간, Lambda, EC2 지표를 표시합니다. 경보는 콘솔에서 확인합니다.
 
 이후 [주문](https://github.com/Ryucho7/orderflow/actions/runs/52664996245)과 [정산](https://github.com/Ryucho7/settlementflow/actions/runs/52665099800) 배포에서는 같은 EC2에 후보를 먼저 띄우고 공개 체험 요청을 넘긴 뒤 기본 앱을 교체했습니다. 전환 구간 공개 조회 표본 72건이 모두 정상 응답했습니다. 서버 한 대 전체가 중단되는 장애는 이 구조로 감당할 수 없습니다.
 
@@ -109,3 +109,16 @@ OrderFlow와 [SettlementFlow](https://github.com/Ryucho7/settlementflow)를 별�
 [13-2 정산 조회 부하 테스트와 성능 개선](docs/주문으로_배우는_백엔드/13-2_정산_조회_부하_테스트와_성능_개선.html) · [13-3 AWS 비용 분석과 조회 최적화](docs/주문으로_배우는_백엔드/13-3_AWS_비용_분석과_조회_최적화.html) · [13-4 장애와 복구 이메일 알림](docs/주문으로_배우는_백엔드/13-4_장애와_복구_이메일_알림.html) · [13-5 전체 아키텍처와 면접 연습](docs/주문으로_배우는_백엔드/13-5_전체_아키텍처와_면접_연습.html)
 
 [정산 체험](https://ryucho7.github.io/orderflow/#sales)은 고정된 1월 마감 자료를 읽습니다. [SettlementFlow 측정](https://github.com/Ryucho7/settlementflow#마감-목록을-여는-시간)에서 서버 내부 첫 페이지의 p95는 212.13ms에서 12.59ms로 줄었습니다. 공개 화면에서 60초 이내에 1쪽부터 3쪽까지 갔다 돌아올 때 정산 GET은 11회에서 3회로 줄었습니다. 주문은 별도 임시 장부에 기록합니다. CloudWatch 경보 네 개의 장애와 정상 복귀를 SNS 주제에 연결하고 이메일 구독은 코드 밖에서 관리합니다.
+
+## 커피 한 잔의 정산 과정
+
+[두 잔 주문하기](https://ryucho7.github.io/orderflow/#order) → 같은 페이지의 **내 정산** → 마감하기 → 한 잔 환불 → 재정산 순서로 체험합니다. 예상액은 6,790원에서 3,395원으로 바뀌고 마감 이력에는 −3,395원만 추가됩니다. 3%는 실습용 고정 수수료율입니다. 실제 결제와 송금은 없습니다.
+
+[14-1 주문과 정산 연결](docs/주문으로_배우는_백엔드/14-1_주문과_정산_연결.html) · [14-2 일별·월별 자동 정산](docs/주문으로_배우는_백엔드/14-2_일별·월별_자동_정산.html) · [14-3 취소·부분 환불과 수수료](docs/주문으로_배우는_백엔드/14-3_취소·부분_환불과_수수료.html) · [14-4 마감과 차액 재정산](docs/주문으로_배우는_백엔드/14-4_마감과_차액_재정산.html) · [14-5 매출·정산 대시보드](docs/주문으로_배우는_백엔드/14-5_매출·정산_대시보드.html)
+
+### 시드니 실습 환경에 적용한 순서
+
+1. 기존 13단계 서버에서 [주문 스키마](src/main/resources/playground.sql)와 [정산 스키마](https://github.com/Ryucho7/settlementflow/blob/main/src/main/resources/sql/cafe.sql)를 각각 /opt/flow/cafe-orders.sql과 cafe-settlement.sql로 준비합니다. 기존 Flyway 이력은 유지합니다.
+2. [준비 스크립트](infra/aws/prepare-cafe.sh)로 앱 전용 내부 Docker 네트워크와 서버 안의 공유 인증 설정을 준비합니다. DB 컨테이너는 기존 네트워크에 둡니다. 두 앱을 차례로 배포하고 서버 내부에서 권한 없는 전체 조회가 거절되는지 확인합니다.
+3. [중계 설정](infra/aws/enable-cafe.sh)을 적용하고 기존 개인 스택과 리소스 변경 범위를 대조한 뒤 [체험 스택](infra/aws/public_demo.py)의 Lambda와 허용 경로를 갱신합니다. 기존 서버에는 이미 적용했습니다. 공개 경로 목록에 내부 feed를 추가하지 않습니다.
+4. 주기 실행은 한국시간 매분 0초입니다. 주문은 30분 후 집계에서 제외하고 정리 작업에서 마감 이력도 지웁니다. 재방문, 장기 매출 분석이나 지급에 사용하는 원장이 아닙니다.

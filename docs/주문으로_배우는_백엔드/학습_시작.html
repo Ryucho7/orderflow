@@ -72,7 +72,12 @@ node scripts/load.mjs</code></pre></div>
 <a class="lesson" href="13-2_정산_조회_부하_테스트와_성능_개선.html"><span>13-2</span><div><b>정산 조회 부하 테스트와 성능 개선</b><small>같은 정산 첫 화면을 두 번 측정하고 결과와 순서까지 대조합니다.</small></div><span aria-hidden="true">→</span></a>
 <a class="lesson" href="13-3_AWS_비용_분석과_조회_최적화.html"><span>13-3</span><div><b>AWS 비용 분석과 조회 최적화</b><small>항상 켜 둔 서버 비용과 화면을 누를 때 드는 비용을 나눠 봅니다.</small></div><span aria-hidden="true">→</span></a>
 <a class="lesson" href="13-4_장애와_복구_이메일_알림.html"><span>13-4</span><div><b>장애와 복구 이메일 알림</b><small>경보 발생부터 정상 복귀까지 어떤 조건에서 메일이 가는지 연습합니다.</small></div><span aria-hidden="true">→</span></a>
-<a class="lesson" href="13-5_전체_아키텍처와_면접_연습.html"><span>13-5</span><div><b>전체 아키텍처와 면접 연습</b><small>손님이 누른 버튼부터 서버와 두 장부, 배포와 장애 알림까지 설명해 봅니다.</small></div><span aria-hidden="true">→</span></a></section>
+<a class="lesson" href="13-5_전체_아키텍처와_면접_연습.html"><span>13-5</span><div><b>전체 아키텍처와 면접 연습</b><small>손님이 누른 버튼부터 서버와 두 장부, 배포와 장애 알림까지 설명해 봅니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="14-1_주문과_정산_연결.html"><span>14-1</span><div><b>주문과 정산 연결</b><small>커피 두 잔을 주문하고 같은 번호가 정산에 한 번만 잡히는지 확인합니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="14-2_일별·월별_자동_정산.html"><span>14-2</span><div><b>일별·월별 자동 정산</b><small>한국시간 자정과 월말을 기준으로 같은 주문을 두 가지 기간으로 집계합니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="14-3_취소·부분_환불과_수수료.html"><span>14-3</span><div><b>취소·부분 환불과 수수료</b><small>체험 수수료 3%를 남은 금액에 적용하고 같은 환불의 중복 차감을 막습니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="14-4_마감과_차액_재정산.html"><span>14-4</span><div><b>마감과 차액 재정산</b><small>처음 마감한 금액을 남겨 두고 바뀐 금액만 이력에 추가합니다.</small></div><span aria-hidden="true">→</span></a>
+<a class="lesson" href="14-5_매출·정산_대시보드.html"><span>14-5</span><div><b>매출·정산 대시보드</b><small>주문 금액과 환불, 수수료, 예상액, 마감액을 한 화면에서 비교합니다.</small></div><span aria-hidden="true">→</span></a></section>
 <section id="part3"><h2>자주 묻는 질문</h2>
 <details><summary>Spring Boot인데 왜 pom.xml을 쓰나요?</summary><div>Spring Boot는 애플리케이션 프레임워크, Maven은 빌드 도구입니다. 1~13단계의 Maven POM은 비교용으로 보존했습니다. 14단계부터는 Gradle Wrapper로 주문과 집계 앱을 함께 검증합니다.</div></details>
 <details><summary>이전 코드와 비교하려면 어디를 볼까요?</summary><div>장마다 아래쪽의 변경 내역 링크에서 해당 단계의 Git 커밋을 확인합니다. 변경 내역 링크는 GitHub에서 열립니다. 본문과 예제, 실행 결과는 오프라인으로 읽을 수 있습니다.</div></details>
