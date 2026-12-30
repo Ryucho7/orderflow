@@ -863,17 +863,249 @@ const data=[
   "num": 14,
   "id": 27,
   "lesson": "14_Maven에서_Gradle로_전환.html"
+ },
+ {
+  "num": "13-5",
+  "cat": "AWS 운영과 정산",
+  "q": "커피를 주문했는데 정산액이 왜 그대로인가요?",
+  "ans": "체험 주문은 방문자별 임시 장부에 저장하고 정산은 이미 마감한 가상 자료를 읽습니다. 두 장부는 연결하지 않았습니다.",
+  "why": "체험 장부는 DB 시각을 기준으로 유효한 행만 합산합니다.",
+  "follow": "만료되면 DB에서 바로 사라지나요?",
+  "reply": "30분 뒤 합계에서 제외하고 정리 작업이 만료 행을 지웁니다. 작업이 늦으면 행은 잠시 남을 수 있습니다.",
+  "id": 28,
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/orderflow/playground/Receipts.java",
+    "start": 47,
+    "end": 57,
+    "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+    "external": false,
+    "code": "    public Summary totals(String visitor, boolean created) {\n        return db.queryForObject(\"\"\"\n                select count(*), coalesce(sum(cups),0)*3500 from playground.receipt\n                where visitor=? and expires_at>now()\n                \"\"\", (rs,n) -> new Summary(created,rs.getInt(1),rs.getInt(2)), visitor);\n    }\n\n    /** 체험 전용 데이터만 매분 지운다. 실제 주문 보관 주기와 별개다. */\n    @Scheduled(fixedDelay = 60000)\n    public void expire() {\n        db.update(\"delete from playground.receipt where expires_at<=now()\");"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java",
+   "start": 103,
+   "end": 119,
+   "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+   "external": false,
+   "label": "방문자 격리와 만료 검증"
+  },
+  "lesson": "13-5_전체_아키텍처와_면접_연습.html"
+ },
+ {
+  "num": "13-5",
+  "cat": "AWS 운영과 정산",
+  "q": "주문이 100만 건인데 판정은 왜 101만 건인가요?",
+  "ans": "승인과 환불을 먼저 묶고 주문과 양방향으로 비교합니다. 주문서가 없는 결제 1만 건도 찾아서 검토 대상으로 남깁니다.",
+  "why": "마감된 집계만 조회합니다. 101만 건은 대사 결과이고 전부 지급하는 금액으로 잡지 않습니다.",
+  "follow": "1월을 두 번 조회하면 어떻게 되나요?",
+  "reply": "같은 daily 744행을 읽습니다. 두 번째 호출도 94억 7천만 원입니다.",
+  "id": 29,
+  "src": [
+   {
+    "path": "src/main/java/io/github/ryucho7/settlement/ReportApi.java",
+    "start": 43,
+    "end": 45,
+    "base": "https://github.com/Ryucho7/settlementflow/blob/218a8973fa2b0b48fe90174d70435d564f293a9a/",
+    "external": true,
+    "code": "    public List<Map<String,Object>> summary() {\n        ready();\n        return db.queryForList(\"select * from daily order by business_day,store_id,reason\");"
+   }
+  ],
+  "v": {
+   "path": "src/test/java/io/github/ryucho7/settlement/ClosingTest.java",
+   "start": 45,
+   "end": 57,
+   "base": "https://github.com/Ryucho7/settlementflow/blob/218a8973fa2b0b48fe90174d70435d564f293a9a/",
+   "external": true,
+   "label": "배치 재시작 검증"
+  },
+  "lesson": "13-5_전체_아키텍처와_면접_연습.html"
+ },
+ {
+  "num": "13-2",
+  "cat": "AWS 운영과 정산",
+  "q": "색인이 이미 있는데 왜 하나 더 만들었나요?",
+  "ans": "기존 색인은 매장을 먼저 묶어 전체 매장 날짜순 조회에는 별도 정렬이 필요했습니다. 보류 건만 날짜·매장·주문 순으로 색인해 첫 20건에서 읽기를 멈췄습니다.",
+  "why": "추가 색인이 약 3,320kB를 차지합니다. 실제 사용 패턴과 쓰기 비용도 봐야 합니다.",
+  "follow": "마지막 쪽도 빨라졌나요?",
+  "reply": "그 쪽은 결과만 검증했습니다. 깊은 OFFSET은 앞의 행을 건너뛰므로 별도로 측정해야 합니다.",
+  "id": 30,
+  "src": [
+   {
+    "path": "scripts/issue-page-index.sql",
+    "start": 6,
+    "end": 9,
+    "base": "https://github.com/Ryucho7/settlementflow/blob/218a8973fa2b0b48fe90174d70435d564f293a9a/",
+    "external": true,
+    "code": "CREATE INDEX CONCURRENTLY IF NOT EXISTS issue_page_order_v1\n    ON public.reconciled (business_day, store_id, order_id)\n    INCLUDE (reason, expected, actual)\n    WHERE reason NOT IN ('MATCH', 'PARTIAL', 'CANCELLED');"
+   }
+  ],
+  "v": {
+   "path": "scripts/measure_issues.py",
+   "start": 29,
+   "end": 49,
+   "base": "https://github.com/Ryucho7/settlementflow/blob/218a8973fa2b0b48fe90174d70435d564f293a9a/",
+   "external": true,
+   "label": "측정 코드"
+  },
+  "lesson": "13-2_정산_조회_부하_테스트와_성능_개선.html"
+ },
+ {
+  "num": "13-2",
+  "cat": "AWS 운영과 정산",
+  "q": "p95가 12.59ms면 사용자도 그만큼 기다리나요?",
+  "ans": "서버 안에서 동시 3개씩 12회 측정한 첫 페이지 응답입니다. 36개 중 35번째가 212.13ms에서 12.59ms로 줄었습니다.",
+  "why": "외부 네트워크와 화면 렌더링은 측정 범위 밖입니다.",
+  "follow": "같은 값이 반환됐는지 어떻게 알았나요?",
+  "reply": "첫 쪽, 끝 쪽, 빈 쪽, 복합 필터, 집계의 배열 순서를 보존해 응답 지문을 각각 대조했습니다.",
+  "id": 31,
+  "src": [
+   {
+    "path": "scripts/measure_issues.py",
+    "start": 36,
+    "end": 43,
+    "base": "https://github.com/Ryucho7/settlementflow/blob/218a8973fa2b0b48fe90174d70435d564f293a9a/",
+    "external": true,
+    "code": "    with ThreadPoolExecutor(max_workers=3) as pool:\n        for _ in range(12):\n            batch = list(pool.map(check, [first] * 3))\n            if any(row[1:] != sample[0][1:] for row in sample + batch):\n                raise RuntimeError(\"응답 변경\")\n            times.extend(row[0] for row in batch)\n            time.sleep(0.25)\n    times.sort()"
+   }
+  ],
+  "v": {
+   "path": "scripts/measure_issues.py",
+   "start": 29,
+   "end": 49,
+   "base": "https://github.com/Ryucho7/settlementflow/blob/218a8973fa2b0b48fe90174d70435d564f293a9a/",
+   "external": true,
+   "label": "측정 코드"
+  },
+  "lesson": "13-2_정산_조회_부하_테스트와_성능_개선.html"
+ },
+ {
+  "num": "13-3",
+  "cat": "AWS 운영과 정산",
+  "q": "왜 정산만 60초 동안 재사용하나요?",
+  "ans": "정산은 마감된 한 달이라 짧게 재사용할 수 있습니다. 주문 접수 결과는 방금 바뀔 수 있어 서버에서 확인합니다.",
+  "why": "필터와 페이지를 키로 쓰고, 동일 마감본인지 확인한 뒤 보관합니다.",
+  "follow": "서버 장애를 숨기지는 않나요?",
+  "reply": "재사용한 시각을 표시하고 다시 조회하면 캐시를 비웁니다. 서버 확인 실패 시에는 저장된 예시라고 알립니다.",
+  "id": 32,
+  "src": [
+   {
+    "path": "demo/app.js",
+    "start": 188,
+    "end": 193,
+    "base": "https://github.com/Ryucho7/orderflow/blob/3f67275372a40b94958589954a582a689baaf2fb/",
+    "external": true,
+    "code": "const reportCache=new Map();\nasync function reportPart(key){\n    const prior=reportCache.get(key);\n    const now=Date.now();\n    if(prior&&now>=prior.at&&now-prior.at<60000)return {...prior,reused:true};\n    return {key,data:await read(key),at:Date.now()};"
+   }
+  ],
+  "v": {
+   "path": "scripts/check-report-cache.mjs",
+   "start": 13,
+   "end": 23,
+   "base": "https://github.com/Ryucho7/orderflow/blob/3f67275372a40b94958589954a582a689baaf2fb/",
+   "external": true,
+   "label": "만료 시점 검증"
+  },
+  "lesson": "13-3_AWS_비용_분석과_조회_최적화.html"
+ },
+ {
+  "num": "13-3",
+  "cat": "AWS 운영과 정산",
+  "q": "요청을 11회에서 3회로 줄이면 월 비용도 73% 줄어드나요?",
+  "ans": "해당 이동 경로의 조회 요청만 약 73% 줄었습니다. 상시 실행하는 EC2, 디스크, IPv4의 단순 월 추정 소계는 약 25.23달러로 유지됩니다.",
+  "why": "API 호출 수와 Lambda 실행 시간은 변동 비용이고 실제 청구에는 여러 항목과 할인도 반영됩니다.",
+  "follow": "서버 크기를 바로 줄이지 않은 이유는요?",
+  "reply": "배포 중에는 기본 앱과 후보 앱이 함께 동작합니다. 메모리 여유와 장애 복구 조건을 먼저 확인합니다.",
+  "id": 33,
+  "src": [
+   {
+    "path": "infra/aws/public_demo.py",
+    "start": 38,
+    "end": 42,
+    "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+    "external": false,
+    "code": "    function=add(\"Relay\",\"Lambda::Function\",Runtime=\"python3.13\",Handler=\"index.handler\",Timeout=7,\n        MemorySize=192,Role=arn(\"RelayRole\"),Code={\"ZipFile\":(lab.HERE/\"edge.py\").read_text(encoding=\"utf-8\")},\n        Environment={\"Variables\":{\"HOST\":host}},\n        VpcConfig={\"SubnetIds\":[vm[\"SubnetId\"]],\"SecurityGroupIds\":[sg]})\n    add(\"Logs\",\"Logs::LogGroup\",LogGroupName={\"Fn::Join\":[\"\",[\"/aws/lambda/\",function]]},RetentionInDays=7)"
+   }
+  ],
+  "v": {
+   "path": "infra/aws/test_public.py",
+   "start": 40,
+   "end": 59,
+   "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+   "external": false,
+   "label": "경보 설정 검증"
+  },
+  "lesson": "13-3_AWS_비용_분석과_조회_최적화.html"
+ },
+ {
+  "num": "13-4",
+  "cat": "AWS 운영과 정산",
+  "q": "장애 메일이 왔다가 곧 정상 메일이 오면 끝인가요?",
+  "ans": "지표가 정상 범위로 돌아온 시점입니다. 데이터 누락도 비경보로 처리하므로 새 요청의 결과를 확인합니다.",
+  "why": "CloudWatch에서 기준을 판정하고 SNS에서 구독자에게 전달합니다.",
+  "follow": "사용자 이메일은 어디에 두나요?",
+  "reply": "SNS의 확인된 구독에만 설정합니다. 주제 정책은 같은 계정의 지정된 경보에서 오는 서비스 요청을 허용합니다.",
+  "id": 34,
+  "src": [
+   {
+    "path": "infra/aws/public_demo.py",
+    "start": 63,
+    "end": 69,
+    "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+    "external": false,
+    "code": "            AlarmActions=[topic],OKActions=[topic],\n            Dimensions=[dict(Name=dim,Value=value)],Period=period,Statistic=\"Sum\",EvaluationPeriods=1,\n            ComparisonOperator=\"GreaterThanOrEqualToThreshold\",Threshold=threshold,TreatMissingData=\"notBreaching\")\n    alarm(\"ServerErrors\",\"ApiGateway\",\"5xx\",\"ApiId\",api)\n    alarm(\"ClientBurst\",\"ApiGateway\",\"4xx\",\"ApiId\",api,threshold=15)\n    alarm(\"LambdaErrors\",\"Lambda\",\"Errors\",\"FunctionName\",function)\n    alarm(\"HostHealth\",\"EC2\",\"StatusCheckFailed\",\"InstanceId\",vm[\"InstanceId\"])"
+   }
+  ],
+  "v": {
+   "path": "infra/aws/test_public.py",
+   "start": 40,
+   "end": 59,
+   "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+   "external": false,
+   "label": "경보 설정 검증"
+  },
+  "lesson": "13-4_장애와_복구_이메일_알림.html"
+ },
+ {
+  "num": "13-5",
+  "cat": "AWS 운영과 정산",
+  "q": "후보 앱 전환으로 어떤 장애까지 막을 수 있나요?",
+  "ans": "교체할 앱을 미리 띄우고 상태를 확인한 뒤 공개 요청을 넘겨 앱 재시작 중의 공백을 줄입니다. 서버 한 대가 멈추면 두 앱이 함께 영향을 받습니다.",
+  "why": "기본 앱과 후보 앱이 DB를 공유하므로 호환되는 스키마가 필요합니다.",
+  "follow": "교체가 실패하면 무엇을 복구하나요?",
+  "reply": "직전 파일과 설정을 복구하고 앱과 조회를 검증합니다. DB 거래를 이전 시점으로 되돌리지는 않습니다.",
+  "id": 35,
+  "src": [
+   {
+    "path": "infra/aws/deploy.sh",
+    "start": 173,
+    "end": 181,
+    "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+    "external": false,
+    "code": "if activate && running && verify && { [[ $routed == false ]] || probe_port \"$blue\"; }; then\n    return_to_blue\n    printf '%s %s\\n' \"$SSM_Sequence\" \"$SSM_Attempt\" > \"$flow/ci.sequence\"\n    rm .delivery-pending\n    outcome=VERIFIED\n    exit 0\nfi\nrestore\nif activate && verify; then"
+   }
+  ],
+  "v": {
+   "path": "infra/aws/test_delivery.py",
+   "start": 104,
+   "end": 104,
+   "base": "https://github.com/Ryucho7/orderflow/blob/866ad227683d28953e5ce25204715f3ad08452d8/",
+   "external": false,
+   "label": "복구와 오래된 실행 거부 테스트"
+  },
+  "lesson": "13-5_전체_아키텍처와_면접_연습.html"
  }
 ],id=x=>document.getElementById(x),num=x=>String(x).padStart(2,'0');
 const escapeCode=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const base='https://github.com/Ryucho7/orderflow/blob/b4c5329ad16f23842265e2c408affed35ec3d343/';
-const source=s=>base+s.path+'#L'+s.start+(s.end===s.start?'':'-L'+s.end);
-const local=s=>s.path==='build.gradle'&&false/*mainFlag*/?source(s):'../'+s.path;
+const source=s=>(s.base||base)+s.path+'#L'+s.start+(s.end===s.start?'':'-L'+s.end);
+const local=s=>s.external?source(s):s.path==='build.gradle'&&false/*mainFlag*/?source(s):'../'+s.path;
 function content(d,print=false){
  const lesson=d.num===14&&false/*mainFlag*/?base+'docs/주문으로_배우는_백엔드/'+d.lesson:'주문으로_배우는_백엔드/'+d.lesson;
  return '<div class="answer"><h3>30초 답변 예시</h3><p>'+d.ans+'</p></div><section><h3>소스에서 확인하기</h3><p>'+d.why+'</p>'+
  d.src.map(s=>'<div class="code"><div class="row"><a href="'+local(s)+'">'+s.path.split('/').at(-1)+'</a><a href="'+source(s)+'">GitHub · '+s.start+'~'+s.end+'행 ↗</a></div><pre><code>'+escapeCode(s.code)+'</code></pre></div>').join('')+
- '<p class="proof"><b>검증 코드</b> &nbsp;<a href="'+source(d.v)+'">'+d.v.label+'</a></p><div class="links"><a href="'+lesson+'">'+d.num+'단계 학습 자료</a><a href="../'+d.v.path+'">로컬 검증 파일</a></div></section><details '+(print?'open':'')+'><summary>꼬리 질문 · '+d.follow+'</summary><p>'+d.reply+'</p></details>';
+ '<p class="proof"><b>검증 코드</b> &nbsp;<a href="'+source(d.v)+'">'+d.v.label+'</a></p><div class="links"><a href="'+lesson+'">'+d.num+'단계 학습 자료</a><a href="'+local(d.v)+'">'+(d.v.external?'검증 파일 원문':'로컬 검증 파일')+'</a></div></section><details '+(print?'open':'')+'><summary>꼬리 질문 · '+d.follow+'</summary><p>'+d.reply+'</p></details>';
 }
 let done=new Set(),stars=new Set(),only=false,practice=false,idx=Number(location.hash.slice(2))||1,visible=[];
 try{const state=JSON.parse(localStorage.getItem('orderflow-interview-v1')||'{}');done=new Set(state.done);stars=new Set(state.stars)}catch{}

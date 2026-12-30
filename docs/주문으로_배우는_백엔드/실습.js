@@ -22,7 +22,10 @@ window.matchMedia('(max-width:820px)').addEventListener('change',event=>{
 menu.onclick=()=>setNavigation(true);
 closeButton.onclick=()=>setNavigation(false);
 // 작은 화면에서 같은 문서의 목차 항목을 누르면 본문을 가리지 않게 메뉴를 닫는다.
-document.querySelectorAll('.toc a').forEach(a=>a.onclick=()=>document.body.classList.contains('nav-open') && setNavigation(false));
+// 데스크톱에서도 기본 앵커 이동을 유지하도록 클릭 핸들러에서 false를 반환하지 않는다.
+document.querySelectorAll('.toc a').forEach(a=>a.addEventListener('click',()=>{
+    if(document.body.classList.contains('nav-open'))setNavigation(false);
+}));
 document.addEventListener('keydown',event=>{
     if(event.key==='Escape' && document.body.classList.contains('nav-open'))setNavigation(false);
 });
