@@ -43,7 +43,18 @@ public class Receipts {
         return totals(visitor, true);
     }
 
-    /** 정리 작업이 늦어져도 30분이 지난 주문은 조회와 합계에서 즉시 제외한다. */
+    /** 같은 목표는 재전송해도 한 번만 적용된다. 역순 요청이나 다른 방문자의 주문은 거절한다. */
+    @Transactional
+    public void refund(String owner, UUID id, int target) {
+        int rows = db.update("""
+                update playground.receipt set refunded=?
+                where visitor=? and request_id=? and expires_at>now()
+                  and ? between 1 and cups and refunded<=?
+                """, target, owner, id, target, target);
+        if (rows != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
+    /** 기존 계약은 최초 주문 총액이다. 환불과 수수료는 정산 화면에서 별도로 보여 준다. */
     public Summary totals(String visitor, boolean created) {
         return db.queryForObject("""
                 select count(*), coalesce(sum(cups),0)*3500 from playground.receipt

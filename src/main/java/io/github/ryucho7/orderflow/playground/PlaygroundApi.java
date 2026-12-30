@@ -50,4 +50,15 @@ public class PlaygroundApi {
         }
         return receipts.accept(owner, order.id(), order.cups());
     }
+
+    /** 이번에 차감할 수량이 아니라 환불 후의 누적 잔 수를 받는다. */
+    @PostMapping(path = "/refund", consumes = "application/json")
+    public Coffee refund(HttpServletRequest request, @RequestBody Coffee target) {
+        String owner = visitor(request);
+        if (target.id() == null || target.cups() < 1 || target.cups() > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        receipts.refund(owner, target.id(), target.cups());
+        return target;
+    }
 }

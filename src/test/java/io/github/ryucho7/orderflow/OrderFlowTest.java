@@ -77,6 +77,7 @@ class OrderFlowTest {
     static void config(DynamicPropertyRegistry props) {
         // 체험 전용 스키마는 실습 DB에서만 따로 준비한다.
         props.add("orderflow.playground", () -> true);
+        props.add("cafe.link.token", () -> "d".repeat(64));
         props.add("spring.sql.init.mode", () -> "always");
         props.add("spring.sql.init.schema-locations", () -> "classpath:playground.sql");
         props.add("orderflow.jwt-secret", () -> java.util.Base64.getEncoder().encodeToString(BUYER_B.getBytes()));
@@ -116,7 +117,25 @@ class OrderFlowTest {
         http.perform(post(path).contentType("application/json").content(body.replace(":2}",":3}")).header("X-Visit",a))
                 .andExpect(status().isConflict());
         http.perform(get(path).header("X-Visit",b)).andExpect(jsonPath("$.orders").value(0));
+        // 내부 공급 경로는 방문 키만으로 볼 수 없다. 환불은 주문자와 누적 잔 수를 검증한다.
+        http.perform(get(path+"/feed").header("X-Visit",a)).andExpect(status().isForbidden());
+        String half=body.replace(":2}",":1}");
+        http.perform(post(path+"/refund").contentType("application/json").content(half).header("X-Visit",b))
+                .andExpect(status().isConflict());
+        for (String target : new String[]{half,half,body}) {
+            http.perform(post(path+"/refund").contentType("application/json").content(target).header("X-Visit",a))
+                    .andExpect(status().isOk());
+        }
+        for (String target : new String[]{half,body.replace(":2}",":3}")}) {
+            http.perform(post(path+"/refund").contentType("application/json").content(target).header("X-Visit",a))
+                    .andExpect(status().isConflict());
+        }
+        http.perform(get(path+"/feed").header("X-Cafe-Link","d".repeat(64)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].refunded").value(2));
+        http.perform(get(path).header("X-Visit",a)).andExpect(jsonPath("$.amount").value(7000));
         sql.sql("update playground.receipt set expires_at=now()-interval '1 minute' where request_id=?").param(id).update();
+        http.perform(post(path+"/refund").contentType("application/json").content(body).header("X-Visit",a))
+                .andExpect(status().isConflict());
         http.perform(get(path).header("X-Visit",a)).andExpect(jsonPath("$.amount").value(0));
         receipts.expire();
         assertThat(sql.sql("select count(*) from playground.receipt where request_id=?")

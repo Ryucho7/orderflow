@@ -8,3 +8,6 @@ CREATE TABLE IF NOT EXISTS playground.receipt (
     PRIMARY KEY (visitor, request_id)
 );
 CREATE INDEX IF NOT EXISTS receipt_expiry ON playground.receipt(expires_at);
+-- 유효한 주문의 누적 환불 잔 수다. 기존 접수 수량과 만료 시각은 바꾸지 않는다.
+ALTER TABLE playground.receipt ADD COLUMN IF NOT EXISTS refunded smallint NOT NULL
+    DEFAULT 0 CHECK (refunded BETWEEN 0 AND cups);
