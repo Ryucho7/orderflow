@@ -46,6 +46,15 @@ class GuardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lab.upload(MagicMock(), {"Digest": "0"*64}, lab.TEMPLATE)
 
+    def test_same_name_with_different_stack_id(self):
+        # 실패한 스택을 정리한 뒤 같은 이름으로 새 서버를 만들더라도 이전 요청이 업로드하면 안 된다.
+        cfn = MagicMock()
+        cfn.create_stack.return_value = {"StackId": "first-stack"}
+        cfn.describe_stacks.return_value = {"Stacks": [{"Tags": [lab.MARK], "StackId": "second-stack"}]}
+        with patch("builtins.print"), self.assertRaises(ValueError):
+            lab.create(cfn, lab.TEMPLATE)
+        self.assertEqual(cfn.get_waiter.return_value.wait.call_args.kwargs["StackName"], "first-stack")
+
     @patch("lab.personal_session")
     @patch("lab.client")
     def test_create_never_replaces_existing(self, client, session):

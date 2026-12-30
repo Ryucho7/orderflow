@@ -58,13 +58,18 @@ def create(cfn, bundle):
     template = TEMPLATE.read_text(encoding="utf-8")
     digest = sha(bundle)
     cfn.validate_template(TemplateBody=template)
-    cfn.create_stack(StackName=STACK, TemplateBody=template, Tags=[MARK],
-                     Parameters=[{"ParameterKey": "ReleaseHash", "ParameterValue": digest}],
-                     Capabilities=["CAPABILITY_IAM"], OnFailure="ROLLBACK", TimeoutInMinutes=25)
+    request = cfn.create_stack(
+        StackName=STACK, TemplateBody=template, Tags=[MARK],
+        Parameters=[{"ParameterKey": "ReleaseHash", "ParameterValue": digest}],
+        Capabilities=["CAPABILITY_IAM"], OnFailure="ROLLBACK", TimeoutInMinutes=25)
     print("스택 생성 요청 완료. 앱 상태는 아직 확인 전입니다.", flush=True)
-    cfn.get_waiter("stack_create_complete").wait(StackName=STACK,
-                                                 WaiterConfig={"Delay": 10, "MaxAttempts": 155})
-    return current(cfn)
+    # 같은 이름으로 다시 생성한 스택과 구별하기 위해 이번 생성의 고유 ID로 기다린다.
+    cfn.get_waiter("stack_create_complete").wait(
+        StackName=request["StackId"], WaiterConfig={"Delay": 10, "MaxAttempts": 155})
+    result = current(cfn)
+    if not result or result["StackId"] != request["StackId"]:
+        raise ValueError("생성 요청과 현재 스택이 다릅니다.")
+    return result
 
 
 def outputs(stack):

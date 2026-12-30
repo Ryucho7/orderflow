@@ -103,7 +103,8 @@ Resources:
     DependsOn: [Outside, Association]
     Properties:
       ImageId: !Ref ImageId
-      InstanceType: t3.medium
+      # 이 프로젝트가 프리 티어 실습을 허용하는 x86 인스턴스를 사용한다.
+      InstanceType: t3.small
       IamInstanceProfile: !Ref Profile
       MetadataOptions:
         HttpTokens: required
@@ -129,6 +130,16 @@ Resources:
           set -euo pipefail
           install -d -m 700 /opt/flow
           cd /opt/flow
+          # 초기 대사 중 메모리 사용이 겹칠 때를 대비해 암호화된 루트 디스크에 2GiB를 확보한다.
+          if [ ! -e /swapfile ]; then
+            umask 077
+            dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+            chmod 600 /swapfile
+            mkswap /swapfile
+            swapon /swapfile
+            echo '/swapfile none swap sw 0 0' >> /etc/fstab
+            umask 022
+          fi
           dnf install -y docker openssl
           systemctl enable --now docker amazon-ssm-agent
           for attempt in $(seq 1 120); do
