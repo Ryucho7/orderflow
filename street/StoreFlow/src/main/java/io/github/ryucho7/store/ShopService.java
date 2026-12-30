@@ -22,9 +22,20 @@ public class ShopService {
                         List<Integer> items,Boolean auto,Integer people,Integer step,Integer slot,Boolean enabled){}
     public record State(JsonNode orders,JsonNode queue,List<Integer> serial,List<Integer> seq,
                         List<Boolean> auto,long revision,List<Shop> shops){}
-    /** 원문 요청, 직원 키, 메뉴 정보 없이 확인한 처리 지점만 기록한다. */
-    public record Point(int shop,String id,String action,long at){}
-    public record Operation(Object result,List<Point> points){}
+    /** 실제 호출에서 고른 업무 필드만 보관한다. 원문, 인증 정보와 멱등 키는 복사하지 않는다. */
+    public record Exchange(String target,Map<String,Object> request,Map<String,Object> response){}
+    /** 배포 전에 저장한 처리 지점은 api가 없으므로 과거 호출 데이터를 추정하지 않는다. */
+    public record Point(int shop,String id,String action,long at,Exchange api){}
+    public record Operation(Object result,List<Point> points){
+        /** 손님용 응답은 내부 접수 결과와 다르므로 실제로 조회한 번호·금액·단계로 구분한다. */
+        public List<Point> guestPoints(Map<String,Object> reply){
+            return points.stream().map(p->{
+                if(!"menu".equals(p.action()))return p;
+                var input=Map.<String,Object>of("type","order","items",p.api().request().get("items"));
+                return new Point(p.shop(),p.id(),p.action(),p.at(),new Exchange("guest",input,reply));
+            }).toList();
+        }
+    }
     public record Timeline(List<Point> points,String settlement,Object sale){}
 
     /** 주문과 연결된 방문만 골라낸다. 정산 서비스가 응답하지 않아도 기존 처리 이력은 보존한다. */
@@ -84,7 +95,7 @@ public class ShopService {
     }
 
     /** 방문 번호·매장 조합을 검증한다. 퇴장 뒤 같은 테이블에 다른 손님이 앉아도 이전 요청을 섞지 않는다. */
-    private Object accept(Event e,Shop shop,List<Point> points){
+    private Object accept(Event e,Shop shop,List<Point> points,Map<String,Object> cmd){
         valid(e.channel()!=null&&Set.of("counter","kiosk","table","qr","pos").contains(e.channel()));
         valid(e.items()!=null&&e.items().size()==6);
         int count=0;
@@ -98,43 +109,59 @@ public class ShopService {
         if(find(api.tickets().get("orders"),e.shop(),e.id())==null){
             require(shop.accepting(),"지금은 신규 주문을 받지 않아요.");
             for(var item:shop.menu())require(item.available()||e.items().get(item.slot())==0,"품절된 메뉴가 있어요.");
-            points.add(new Point(e.shop(),e.id(),"menu",System.currentTimeMillis()));
+            points.add(new Point(e.shop(),e.id(),"menu",System.currentTimeMillis(),null));
             if(table){
                 var v=find(api.queue().get("queue"),e.shop(),visit);
                 require(v!=null&&v.get("seat").asInt()==seat&&v.get("status").asText().equals("이용 중"),"테이블 이용이 끝났어요.");
-                points.add(new Point(e.shop(),e.id(),"occupied",System.currentTimeMillis()));
+                var selected=Map.<String,Object>of("shop",e.shop(),"seat",v.get("seat"),"status",v.get("status"),
+                    "number",v.path("number"),"people",v.path("people"));
+                points.add(new Point(e.shop(),e.id(),"occupied",System.currentTimeMillis(),
+                    new Exchange("queueRead",Map.of(),selected)));
             }
         }
-        return api.order(Map.of("type","order","shop",e.shop(),"id",e.id(),"channel",e.channel(),
-            "items",e.items(),"prices",shop.menu().stream().map(Item::price).toList(),"seat",seat,"visit",visit,"auto",shop.auto()));
+        cmd.putAll(Map.of("channel",e.channel(),"items",e.items(),"prices",shop.menu().stream().map(Item::price).toList(),
+            "seat",seat,"visit",visit,"auto",shop.auto()));
+        return api.order(cmd);
     }
 
     /** 매장 행 잠금으로 영업 설정과 신규 접수의 순서를 결정한다. 외부 서비스 커밋은 해당 서비스가 소유한다. */
     @Transactional(timeout=12)
     public Object apply(Event e){
-        return execute(e,new ArrayList<>());
+        return execute(e,new ArrayList<>(),new HashMap<>());
     }
 
     /** 커밋한 신규 요청과 진행 전이만 내보낸다. 중복 재조회가 새 처리처럼 보이지 않도록 한다. */
     @Transactional(timeout=12)
     public Operation tracked(Event e){
         var points=new ArrayList<Point>();
-        Object result=execute(e,points);
+        var cmd=new HashMap<String,Object>();
+        Object result=execute(e,points,cmd);
         if(result instanceof JsonNode value&&value.path("created").asBoolean()&&!"cancel".equals(e.type())){
             String action="advance".equals(e.type())?"step"+(e.step()+1):e.type();
-            points.add(new Point(e.shop(),e.id(),action,System.currentTimeMillis()));
+            var request=new TreeMap<String,Object>();
+            for(String key:List.of("type","shop","channel","items","prices","seat","auto","people","step"))
+                if(cmd.containsKey(key))request.put(key,cmd.get(key));
+            var response=Map.<String,Object>of("created",value.get("created"),"number",value.path("number"));
+            if("order".equals(action)&&!points.isEmpty()){
+                var menu=points.getFirst();
+                var input=new TreeMap<String,Object>();
+                input.put("type",e.type());input.put("shop",e.shop());input.put("channel",e.channel());input.put("items",e.items());
+                if(e.seat()!=null)input.put("seat",e.seat());
+                points.set(0,new Point(e.shop(),e.id(),"menu",menu.at(),new Exchange("event",input,response)));
+            }
+            String target=Set.of("wait","call","seat","leave").contains(action)?"queue":"orders";
+            points.add(new Point(e.shop(),e.id(),action,System.currentTimeMillis(),new Exchange(target,request,response)));
         }else points.clear();
         return new Operation(result,points);
     }
 
-    private Object execute(Event e,List<Point> points){
+    private Object execute(Event e,List<Point> points,Map<String,Object> cmd){
         valid(e.shop()!=null&&(e.shop()==0||e.shop()==1)&&e.id()!=null&&e.id().matches("[a-f0-9]{32}")&&e.type()!=null);
         int shop=e.shop();
         db.queryForObject("select id from shop where id=? for update",Integer.class,shop);
-        var cmd=new HashMap<String,Object>();
         cmd.put("type",e.type());cmd.put("shop",shop);cmd.put("id",e.id());
         switch(e.type()){
-            case "order": return accept(e,shop(shop),points);
+            case "order": return accept(e,shop(shop),points,cmd);
             case "advance":
                 valid(e.step()!=null);cmd.put("step",e.step());return api.order(cmd);
             case "mode":
@@ -162,7 +189,7 @@ public class ShopService {
     }
 
     /** QR 화면에는 발급받은 주문 하나의 진행 단계와 합계만 돌려준다. */
-    public Object guest(int shop,String id){
+    public Map<String,Object> guest(int shop,String id){
         var row=find(api.tickets().get("orders"),shop,id);
         if(row==null||!"qr".equals(row.get("channel").asText()))throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         long ms=System.currentTimeMillis()-row.get("at").asLong();

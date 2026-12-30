@@ -46,6 +46,16 @@ class PublicRoomTest {
         var history=call("trace","shop",1,"id",order,"points",points).get("reply");
         assertEquals("waiting",history.get("settlement").asText());
         assertEquals(6,history.get("points").size());
+        assertEquals("queue",history.at("/points/0/api/target").asText());
+        assertEquals(2,history.at("/points/0/api/request/people").asInt());
+        assertEquals("이용 중",history.at("/points/4/api/response/status").asText());
+        var exchange=history.at("/points/5/api");
+        assertEquals("orders",exchange.get("target").asText());
+        assertEquals(11500,exchange.at("/request/prices/0").asInt());
+        assertFalse(exchange.at("/request/auto").asBoolean(true));
+        assertEquals(201,exchange.at("/response/number").asInt());
+        assertFalse(exchange.toString().contains(visit));
+        assertFalse(exchange.toString().contains(order));
         assertTrue(history.get("sale").isNull());
         assertEquals(409,event("leave",visit).path("status").asInt());
         assertEquals(0,call("statement").get("reply").size());
@@ -55,6 +65,7 @@ class PublicRoomTest {
         event("leave",visit);
         var done=call("trace","shop",1,"id",order,"points",points).get("reply");
         assertEquals(10,done.get("points").size());
+        assertEquals(2,done.at("/points/8/api/request/step").intValue());
         assertEquals("confirmed",done.get("settlement").asText());
         assertEquals(15035,done.at("/sale/net").asInt());
         assertEquals("퇴장",state.at("/queue/0/status").asText());
@@ -71,5 +82,20 @@ class PublicRoomTest {
         assertEquals(3,call("guest","shop",0,"id",order,"type","status").get("reply").size());
         state=first;
         assertEquals(15035,call("statement").at("/reply/0/net").asInt());
+    }
+
+    /** 손님 응답의 필드는 그대로 유지하고, 옛 기록·재전송에 가공한 응답을 추가하지 않는다. */
+    @Test void guestExchange()throws Exception{
+        call("open");
+        var items=List.of(0,1,0,0,0,0);
+        var result=call("guest","shop",0,"type","order","id",order,"items",items);
+        assertEquals(3,result.get("reply").size());
+        assertEquals("guest",result.at("/points/0/api/target").asText());
+        assertEquals(result.get("reply"),result.at("/points/0/api/response"));
+        assertEquals(0,call("guest","shop",0,"type","order","id",order,"items",items).get("points").size());
+        var old=List.of(Map.of("shop",0,"action","order","at",1L,"id",order));
+        var trace=call("trace","shop",0,"id",order,"points",old);
+        assertEquals("order",trace.at("/reply/points/0/action").asText());
+        assertTrue(trace.at("/reply/points/0/api").isNull());
     }
 }

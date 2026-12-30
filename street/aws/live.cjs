@@ -47,6 +47,13 @@ async function post(c,status=200){
   const trace=await post({...a,op:'trace',id:ticket,shop:1,points:[{action:'fake'}]});
   assert.deepEqual(trace.points.map(p=>p.action),['wait','call','seat','menu','occupied','order','step1','step2','step3','leave']);
   assert.equal(trace.settlement,'confirmed');
+  // 직원에게는 선택한 호출의 업무 값만 제공하고 멱등 키와 방문 키는 데이터에 복사하지 않는다.
+  const calls=trace.points.map(p=>p.api);
+  assert.equal(calls[4].response.status,'이용 중');
+  assert.equal(calls[5].request.prices[0],11500);
+  assert.equal(calls[5].response.number,db.orders[0].number);
+  assert.equal(calls[8].request.step,2);
+  assert.ok(!JSON.stringify(calls).includes(visit)&&!JSON.stringify(calls).includes(ticket));
   assert.equal(trace.sale.net,15035);
   await post({...b,op:'trace',id:ticket,shop:1},404);
   assert.equal(line.fee,465);assert.equal(line.net,15035);

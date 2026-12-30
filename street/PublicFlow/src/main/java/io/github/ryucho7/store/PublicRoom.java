@@ -56,7 +56,7 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
     }
 
     /** 공개판의 기존 방당 100건 한도를 유지하고 같은 번호의 재확인은 허용한다. */
-    private Object apply(ShopService.Event e,Map<String,Object> output){
+    private ShopService.Operation apply(ShopService.Event e){
         String table=switch(Objects.toString(e.type(),"")){
             case "order" -> "street.receipt";
             case "wait" -> "visit";
@@ -65,9 +65,7 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
         if(table!=null&&db.queryForObject("select count(*) from "+table,Integer.class)>=100&&
             db.queryForObject("select count(*) from "+table+" where shop=? and id=?",Integer.class,e.shop(),e.id())==0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"체험 장부가 가득 찼어요.");
-        var operation=store.tracked(e);
-        output.put("points",operation.points());
-        return operation.result();
+        return store.tracked(e);
     }
 
     /** 직원 명령과 손님 권한을 구분한다. 손님 응답에서 다른 주문은 제거한다. */
@@ -76,7 +74,11 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
         String op=r.path("op").asText();
         switch(op){
             case "open","state" -> {}
-            case "event" -> result.put("result",apply(json.convertValue(r.required("event"),ShopService.Event.class),result));
+            case "event" -> {
+                var operation=apply(json.convertValue(r.required("event"),ShopService.Event.class));
+                result.put("result",operation.result());
+                result.put("points",operation.points());
+            }
             case "trace" -> {
                 int shop=r.required("shop").asInt(-1);
                 String id=r.required("id").asText();
@@ -93,12 +95,14 @@ record PublicRoom(JdbcTemplate db,ShopService store,StreetOrders orders,Transact
                 String type=r.path("type").asText(),id=r.path("id").asText();
                 if(type.equals("catalog"))return Map.of("reply",store.shop(shop));
                 if(!id.matches("[a-f0-9]{32}"))throw new IllegalArgumentException();
+                if(type.equals("status"))return Map.of("reply",store.guest(shop,id));
                 if(type.equals("order")){
                     var items=Arrays.asList(json.convertValue(r.required("items"),Integer[].class));
-                    apply(new ShopService.Event("order",shop,id,"qr",null,null,items,null,null,null,null,null),result);
-                }else if(!type.equals("status"))throw new IllegalArgumentException();
-                result.put("reply",store.guest(shop,id));
-                if(type.equals("status"))return result;
+                    var operation=apply(new ShopService.Event("order",shop,id,"qr",null,null,items,null,null,null,null,null));
+                    var reply=store.guest(shop,id);
+                    result.put("reply",reply);
+                    result.put("points",operation.guestPoints(reply));
+                }else throw new IllegalArgumentException();
             }
             case "statement" -> {
                 // 한 요청만 사용하는 트랜잭션으로 격리되어 PostgreSQL 전역 잠금이 필요 없다.

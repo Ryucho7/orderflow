@@ -81,8 +81,16 @@ public class StoreApi extends OncePerRequestFilter {
     public Object guestOrder(@PathVariable String key,@RequestBody Request r){
         int shop=shop(key);
         if("order".equals(r.type())){
-            recordEvent(new ShopService.Event("order",shop,r.id(),"qr",null,null,r.items(),null,null,null,null,null));
-            updates.changed();
+            var operation=service.tracked(new ShopService.Event("order",shop,r.id(),"qr",null,null,r.items(),null,null,null,null,null));
+            Map<String,Object> reply=null;
+            try{
+                reply=service.guest(shop,r.id());
+                return reply;
+            }finally{
+                // 응답 조회가 실패해도 이미 커밋된 접수는 유지하고 직원 화면에 변경을 알린다.
+                remember(operation.guestPoints(reply));
+                updates.changed();
+            }
         }
         else if(!"status".equals(r.type()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         return service.guest(shop,r.id());
@@ -96,21 +104,20 @@ public class StoreApi extends OncePerRequestFilter {
     /** 변경된 결과와 그 이후 읽은 최신 화면 상태를 구분해 보낸다. */
     @PostMapping(value="/street/v1/event",consumes=MediaType.APPLICATION_JSON_VALUE)
     public Object event(@RequestBody ShopService.Event command){
-        Object result=recordEvent(command);updates.changed();
-        var data=state();data.put("result",result);return data;
+        var operation=service.tracked(command);
+        remember(operation.points());updates.changed();
+        var data=state();data.put("result",operation.result());return data;
     }
     /** 브라우저는 정산 앱의 주소나 서비스 키를 알 필요가 없다. */
     @GetMapping("/street/v1/statement")
     public Object statement(){return api.statement();}
 
     /** 로컬 실행 중에 확인한 최근 기록만 남긴다. 주문 처리나 외부 호출 중에는 목록을 잠그지 않는다. */
-    private Object recordEvent(ShopService.Event command){
-        var operation=service.tracked(command);
+    private void remember(List<ShopService.Point> added){
         synchronized(points){
-            points.addAll(operation.points());
+            points.addAll(added);
             while(points.size()>5000)points.removeFirst();
         }
-        return operation.result();
     }
 
     /** 직원용 경로에서만 현재 주문과 연결된 방문의 확인 시각을 반환한다. */
