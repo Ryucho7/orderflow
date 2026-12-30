@@ -184,6 +184,14 @@ byId('next').onclick=()=>{page++;render()};
 byId('back').onclick=()=>previous?.focus();
 // 정산은 주문 체험과 독립된 합성 자료다. 현재 필터와 조회 세대가 일치할 때만 화면을 갱신한다.
 let revision=0, timer;
+// 마감된 정산 조회만 탭 메모리에 보관한다. 주문 전송과 접수 확인은 매번 서버를 거친다.
+const reportCache=new Map();
+async function reportPart(key){
+    const prior=reportCache.get(key);
+    const now=Date.now();
+    if(prior&&now>=prior.at&&now-prior.at<60000)return {...prior,reused:true};
+    return {key,data:await read(key),at:Date.now()};
+}
 function lookup(){
     const version=++revision;
     clearTimeout(timer);
@@ -198,14 +206,21 @@ function lookup(){
             const offset=page*perPage;
             const first=Math.floor(offset/20);
             const size=Math.min(perPage,filtered.length-offset);
-            const query=i=>read('issues?'+new URLSearchParams({store,day,reason,page:i}));
-            const [agg,a,b]=await Promise.all([read('summary'),query(first),
-                offset%20+size>20?query(first+1):Promise.resolve([])]);
+            const query=i=>reportPart('issues?'+new URLSearchParams({store,day,reason,page:i}));
+            const parts=await Promise.all([reportPart('summary'),query(first),
+                ...(offset%20+size>20?[query(first+1)]:[])]);
             if(version!==revision)return;
+            const [agg,a,b=[]]=parts.map(part=>part.data);
             const items=[...a,...b].slice(offset%20,offset%20+size);
             // 서버의 합성 원본과 묶음 자료가 다르면 서로 다른 시점의 페이지를 합치지 않는다.
             if(JSON.stringify(items)!==JSON.stringify(filtered.slice(offset,offset+size))||
                 JSON.stringify(agg)!==JSON.stringify(daily))throw new Error('자료 버전 불일치');
+            // 검증된 현재 화면만 저장하고 사용 시각으로 유효 기간을 늘리지 않는다.
+            for(const {key,data,at} of parts){
+                reportCache.delete(key);
+                reportCache.set(key,{key,data,at});
+                if(reportCache.size>12)reportCache.delete(reportCache.keys().next().value);
+            }
             const active=byId('rows').querySelector('[aria-pressed=true]');
             const idx=[...byId('rows').querySelectorAll('button')].indexOf(active);
             const focused=byId('rows').contains(document.activeElement);
@@ -215,13 +230,15 @@ function lookup(){
             const rows=byId('rows').querySelectorAll('button');
             if(idx>0)selectRow(items[idx],rows[idx],false);
             if(focused)rows[focusIndex]?.focus({preventScroll:true});
-            show('source','서버 조회 완료 · '+new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+' 한국시간');
+            const oldest=new Date(Math.min(...parts.map(part=>part.at)));
+            show('source','서버 조회 완료 · '+oldest.toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+
+                ' 한국시간'+(parts.some(part=>part.reused)?' · 최근 자료 재사용':''));
         }catch{
             if(version===revision)show('source','서버 확인 불가 · 저장된 예시를 보고 있어요.');
         }
     },320);
 }
-byId('reload').onclick=lookup;
+byId('reload').onclick=()=>{reportCache.clear();lookup()};
 byId('reload').hidden=!online;
 
 // 해시 링크로 두 체험 화면을 직접 공유하고 뒤로가기를 지원한다.
