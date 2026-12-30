@@ -87,26 +87,99 @@ outcome=MANUAL_CHECK
 chmod 644 "$tmp/new.jar"
 mv "$tmp/new.jar" "$jar"
 printf '# flow-ci-managed\nservices:\n  %s:\n    volumes:\n      - ./ci.jar:/app/app.jar:ro\n    labels:\n      io.ryucho7.commit: "%s"\n' "$app" "$SSM_Commit" > "$override"
+# 공개 체험 트래픽만 전환한다. 기존 SSM 로컬 포트·DB·Redis는 재배치하지 않는다.
+# 새 JAR은 기존 바인드 마운트와 다른 inode라 현재 앱은 전환 전까지 이전 파일을 읽는다.
+if [[ $flow == orders ]]; then
+    printf '    environment:\n      ORDERFLOW_PLAYGROUND: "true"\n' >> "$override"
+    blue=18081; green=19081; internal=8080; probe=/api/v1/playground
+else
+    blue=18160; green=19160; internal=18160; probe=/api/summary
+fi
+
+probe_port() {
+    local port=$1
+    if [[ $flow == orders ]]; then
+        curl --max-time 4 -fsS -H "X-Visit: $(openssl rand -hex 32)" "http://127.0.0.1:$port$probe" |
+            python3 -c 'import json,sys;assert json.load(sys.stdin)["orders"]==0'
+    else
+        curl --max-time 4 -fsS "http://127.0.0.1:$port$probe" |
+            python3 -c 'import json,sys;assert sum(r["net"] for r in json.load(sys.stdin))==9470000000'
+    fi
+}
+
+route() {
+    # nginx는 설정 검사 후 새 연결만 넘긴다. 기존 요청이 끝날 때까지 이전 앱을 유지한다.
+    local port=$1 tail
+    if [[ $flow == orders ]]; then tail=/api/v1/playground; else tail='/api$uri$is_args$args'; fi
+    printf 'proxy_pass http://127.0.0.1:%s%s;\n' "$port" "$tail" > "relay/$flow.next" || return 1
+    chmod 644 "relay/$flow.next" || return 1
+    mv "relay/$flow.next" "relay/$flow.conf" || return 1
+    docker exec flow-relay nginx -t -c /etc/nginx/flow/nginx.conf >/dev/null 2>&1 || return 1
+    docker exec flow-relay nginx -s reload -c /etc/nginx/flow/nginx.conf || return 1
+    sleep 6
+}
+
+candidate="flow-$flow-preview"
+prepare_green() {
+    # 후보의 백그라운드 전송과 배치 실행은 끈다. 주 앱과 동일한 DB를 조회한다.
+    project run -d --no-deps --name "$candidate" --publish "127.0.0.1:$green:$internal" \
+        -e ORDERFLOW_WORKER_ENABLED=false -e SF_AUTO=false "$app" >/dev/null 2>&1 || return 1
+    for step in $(seq 1 65); do
+        if probe_port "$green" 2>/dev/null; then
+            docker exec "$candidate" sha256sum /app/app.jar | grep -q "^$SSM_Digest " || return 1
+            return 0
+        fi
+        sleep 2
+    done
+    return 1
+}
+
+restore() {
+    # DB를 건드리지 않고 직전 파일과 설정만 복구한다.
+    if [[ -f "$tmp/old.jar" ]]; then
+        mv "$tmp/old.jar" "$jar"
+        mv "$tmp/override" "$override"
+    else
+        rm -f "$jar" "$override"
+    fi
+}
+
+routed=false
+if [[ -e relay/address ]]; then
+    if ! prepare_green; then
+        # 준비가 안 된 후보에 요청을 보내지 않는다.
+        restore
+        docker rm -f "$candidate" >/dev/null 2>&1 || true
+        if verify; then rm .delivery-pending; outcome=ROLLED_BACK; fi
+        exit 1
+    fi
+    route "$green"
+    routed=true
+fi
+return_to_blue() {
+    if [[ $routed == true ]]; then
+        probe_port "$blue"
+        route "$blue"
+        docker rm -f "$candidate" >/dev/null
+    fi
+}
 # 실제 실행 중인 바이트까지 검증한다. 이전 이미지로 기동했을 때의 오판을 방지한다.
 running() {
     local id
     id=$(project ps -q "$app") || return 1
     docker exec "$id" sha256sum /app/app.jar | grep -q "^$SSM_Digest "
 }
-if activate && running && verify; then
+# 후보가 요청을 처리하는 사이 기본 슬롯을 교체한다. 실패하면 복구가 끝날 때까지 후보를 유지한다.
+if activate && running && verify && { [[ $routed == false ]] || probe_port "$blue"; }; then
+    return_to_blue
     printf '%s %s\n' "$SSM_Sequence" "$SSM_Attempt" > "$flow/ci.sequence"
     rm .delivery-pending
     outcome=VERIFIED
     exit 0
 fi
-# 첫 배포 실패 시 초기 이미지로, 이후 실패 시 직전 마운트로 돌린다. DB·볼륨은 유지한다.
-if [[ -f "$tmp/old.jar" ]]; then
-    mv "$tmp/old.jar" "$jar"
-    mv "$tmp/override" "$override"
-else
-    rm -f "$jar" "$override"
-fi
+restore
 if activate && verify; then
+    return_to_blue
     rm .delivery-pending
     outcome=ROLLED_BACK
 fi

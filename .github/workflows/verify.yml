@@ -21,6 +21,9 @@ jobs:
           bash -n infra/aws/verify.sh
           bash -n infra/aws/deploy.sh
           python -B infra/aws/test_delivery.py
+          # 체험 입구의 경로 제한과 오류 응답은 실제 AWS 권한 없이 검증한다.
+          python -B infra/aws/test_public.py
+          bash -n infra/aws/install-relay.sh
   integration:
     outputs:
       publish: ${{ steps.changes.outputs.publish }}

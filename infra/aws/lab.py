@@ -75,7 +75,7 @@ def create(cfn, bundle):
 
 
 def outputs(stack):
-    if not stack or stack["StackStatus"] != "CREATE_COMPLETE":
+    if not stack or stack["StackStatus"] not in {"CREATE_COMPLETE", "UPDATE_COMPLETE"}:
         raise ValueError("스택이 CREATE_COMPLETE 상태인지 확인하세요.")
     return {p["OutputKey"]: p["OutputValue"] for p in stack["Outputs"]}
 
@@ -171,6 +171,15 @@ def tunnel(ssm, instance, service):
 
 def check_delivery_removed(cfn, s3, bucket):
     """자동 배포가 살아 있거나 만료 전 파일이 있으면 EC2 삭제 전에 멈춘다."""
+    # 체험 중계 함수의 네트워크가 아직 연결된 상태에서 07 서버부터 지우지 않는다.
+    try:
+        cfn.describe_stacks(StackName="ryucho7-flow-play-13")
+    except ClientError as err:
+        error = err.response["Error"]
+        if error["Code"] != "ValidationError" or "does not exist" not in error["Message"]:
+            raise
+    else:
+        raise ValueError("체험 API와 모니터링 스택을 먼저 확인하세요.")
     try:
         cfn.describe_stacks(StackName=CI_STACK)
     except ClientError as err:

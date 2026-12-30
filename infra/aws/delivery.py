@@ -121,7 +121,7 @@ def main():
         return
     # 07 스택에서 생성한 자원과 동일한지 확인한 다음 별도의 GitHub 저장소에 한정해 연결한다.
     stack = cfn.describe_stacks(StackName=CI_STACK)["Stacks"][0]
-    if (stack["StackStatus"] != "CREATE_COMPLETE" or
+    if (stack["StackStatus"] not in ("CREATE_COMPLETE", "UPDATE_COMPLETE") or
             {"Key": "Parent", "Value": parent["StackId"]} not in stack["Tags"]):
         raise ValueError("자동 배포 스택의 상태와 부모를 확인하세요.")
     info = outputs(stack)
