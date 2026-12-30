@@ -1,4 +1,4 @@
-// 주문 시뮬레이션은 외부 서버에 쓰지 않는다. 매번 같은 주문 ID를 보내 수신 측 중복 방지를 재현한다.
+// 실제 API와 오프라인 예시에 동일한 금액 표시와 주문 조작을 적용한다.
 const byId=id=>document.getElementById(id);
 const show=(id,value)=>{byId(id).textContent=value};
 const fmt=n=>n.toLocaleString('ko-KR');
@@ -7,6 +7,8 @@ let cups=2,attempts=0,ack=false;
 const pos=new Set();
 const options=document.querySelectorAll('[name=mode]');
 function receipt(){
+    const short=orderId.slice(0,6).toUpperCase();
+    show('ticket','주문 번호 '+short);show('storeTicket',short);
     show('cups',cups+'잔');
     show('price',won(cups*3500));
     byId('minus').disabled=attempts>0||cups<=1;
@@ -23,29 +25,92 @@ function receipt(){
     show('send',ack?'접수 완료':attempts?'같은 번호로 다시 보내기':'주문 보내기');
     byId('send').disabled=ack;
     const entries=['모의 결제 승인 · '+won(cups*3500)];
-    if(attempts)entries.push('POS 저장 · 주문 #042');
-    if(attempts&&options[0].checked)entries.push('첫 접수 응답 유실');
-    if(attempts>1)entries.push('중복 ID 확인 · 추가 저장 생략');
+    if(pos.size)entries.push('가상 주문 저장 · #'+short);
+    if(pos.size&&options[0].checked)entries.push('알림 유실 체험');
+    if(attempts>1&&ack)entries.push('중복 ID 확인 · 추가 저장 생략');
     if(ack)entries.push('서버에서 접수 응답 확인');
     byId('events').replaceChildren(...entries.map(entry=>{const el=document.createElement('li');el.textContent=entry;return el}));
 }
 byId('plus').onclick=()=>{cups++;receipt()};
 byId('minus').onclick=()=>{cups--;receipt()};
-byId('send').onclick=()=>{
-    if(ack)return;
-    attempts++;
-    pos.add('042');
-    ack=attempts>1||options[1].checked;
-    receipt();
-    // 좁은 화면에서 재전송 버튼과 매장 반응을 한 번에 확인한다.
-    if(matchMedia('(max-width:850px)').matches){
-        byId('send').scrollIntoView({block:'start'});
+// 공개 사이트만 HTTPS로 호출한다. 내려받은 HTML은 기존 오프라인 모의 실습으로 유지한다.
+const online=location.origin==='https://ryucho7.github.io';
+const endpoint='https://gdwnnq5393.execute-api.ap-southeast-2.amazonaws.com/demo/v1/';
+const randomVisit=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+// 방문 키는 현재 페이지 메모리에서만 사용한다. URL, 쿠키, 로컬 저장소에는 넣지 않는다.
+const visit=online?randomVisit():null;
+let orderId=online?crypto.randomUUID():'042', pending=false, uncertain=false, firstAttempt=0;
+async function read(path,init={}){
+    const res=await fetch(endpoint+path,{...init,credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9500)});
+    if(!res.ok)throw Object.assign(new Error('조회 실패'),{status:res.status});
+    return res.json();
+}
+function summary(data){
+    if(!Number.isInteger(data.orders)||!Number.isInteger(data.amount))throw new Error('합계 확인 필요');
+    show('session','이 페이지의 최근 30분  ·  '+data.orders+'건  ·  '+won(data.amount));
+}
+async function refresh(){
+    if(!online||pending)return;
+    const current=orderId;
+    try{
+        const data=await read('order',{headers:{'X-Visit':visit}});
+        if(!pending&&current===orderId)summary(data);
+    }catch{if(!pending)show('session','서버 합계를 불러오지 못했어요.');}
+}
+byId('refresh').onclick=refresh;
+byId('refresh').hidden=!online;
+show('session',online?'이 페이지의 체험 주문은 30분 동안만 보관해요.':'오프라인 예시 · 서버에 저장하지 않아요.');
+byId('send').onclick=async()=>{
+    if(ack||pending)return;
+    // 만료된 주문 번호를 다시 보내 새 주문이 생성되는 일을 피한다.
+    if(firstAttempt&&Date.now()-firstAttempt>=29*60000){
+        show('result','주문 확인 시간이 지났어요');
+        show('explain','처음부터 다시 하기를 눌러 새 주문으로 시작하세요.');
+        return;
     }
+    if(!firstAttempt)firstAttempt=Date.now();
+    pending=true;attempts++;
+    for(const control of [byId('send'),byId('reset'),byId('minus'),byId('plus'),...options])control.disabled=true;
+    show('send','가게에 전달 중…');
+    const id=orderId;
+    let problem='';
+    try{
+        if(online){
+            const data=await read('order',{method:'POST',headers:{'X-Visit':visit,'Content-Type':'application/json'},
+                body:JSON.stringify({id,cups})});
+            if(typeof data.created!=='boolean'||data.orders<1)throw new Error();
+            summary(data);
+        }
+        pos.add(id);
+        // 알림 유실은 학습 연출이다. 저장 건수는 서버가 확인한 결과에만 반영한다.
+        ack=attempts>1||options[1].checked;
+        uncertain=false;
+    }catch(error){
+        uncertain=true;
+        problem=error.status===429?'요청이 많거나 체험 한도에 도달했어요. 잠시 후 같은 번호로 확인해 주세요.':
+            '서버 결과를 확인하지 못했어요. 같은 번호로 다시 보낼 수 있어요.';
+    }finally{
+        pending=false;
+        byId('reset').disabled=false;
+        receipt();
+    }
+    if(uncertain){
+        show('result','접수 확인 중');
+        show('explain',problem);
+        if(!pos.size)show('stored','미확정');
+    }
+    if(matchMedia('(max-width:850px)').matches)byId('send').scrollIntoView({block:'start'});
     if(ack)byId('reset').focus({preventScroll:true});
 };
-byId('reset').onclick=()=>{attempts=0;ack=false;cups=2;pos.clear();options[0].checked=true;receipt();
+byId('reset').onclick=()=>{
+    if(pending)return;
+    attempts=0;ack=false;cups=2;firstAttempt=0;uncertain=false;pos.clear();
+    orderId=online?crypto.randomUUID():'042';
+    options[0].checked=true;
+    receipt();
     byId('plus').focus({preventScroll:true});
-    if(matchMedia('(max-width:850px)').matches)byId('order-panel').scrollIntoView()};
+    if(matchMedia('(max-width:850px)').matches)byId('order-panel').scrollIntoView();
+};
 receipt();
 
 // 일별 합계는 상단에, 같은 매장과 날짜의 보류 행은 하단에 표시한다. 사유 필터는 보류 목록에만 적용한다.
@@ -72,8 +137,9 @@ function selectRow(item,button,focus){
         '<div><dt>이번 정산에 포함</dt><dd>0원</dd></div></dl><h3>'+reasons[code]+'</h3><p>'+help[code]+'</p>';
     if(focus&&matchMedia('(max-width:900px)').matches)byId('detail').focus();
 }
-function render(){
-    const items=filtered.slice(page*perPage,(page+1)*perPage);
+function render(remoteRows){
+    const items=remoteRows??filtered.slice(page*perPage,(page+1)*perPage);
+    if(!remoteRows)lookup();
     byId('rows').replaceChildren();
     show('count','보류 '+fmt(filtered.length)+'건');
     const last=Math.max(1,Math.ceil(filtered.length/perPage));
@@ -92,13 +158,18 @@ function render(){
     });
     selectRow(items[0],byId('rows').querySelector('button'),false);
 }
-function filter(){
+function metrics(dataset){
     const store=+byId('store').value,day=+byId('day').value,why=+byId('why').value;
     const match=row=>(!store||row[1]===store)&&(!day||row[0]===day);
-    const data=daily.filter(match);
+    const data=dataset.filter(match);
     const total=(idx,test=()=>true)=>data.filter(test).reduce((sum,r)=>sum+r[idx],0);
     show('net',won(total(4)));show('lines',fmt(total(3))+'건');
     show('hold',fmt(total(3,r=>r[2]<5))+'건');show('cancel',fmt(total(3,r=>r[2]===7))+'건');
+}
+function filter(){
+    const store=+byId('store').value,day=+byId('day').value,why=+byId('why').value;
+    const match=row=>(!store||row[1]===store)&&(!day||row[0]===day);
+    metrics(daily);
     filtered=held.filter(r=>match(r)&&(why<0||r[5]===why));page=0;render();
 }
 function preset(s,d,r){byId('store').value=s;byId('day').value=d;byId('why').value=r;filter()}
@@ -111,6 +182,48 @@ byId('example').onclick=()=>{
 byId('prev').onclick=()=>{page--;render()};
 byId('next').onclick=()=>{page++;render()};
 byId('back').onclick=()=>previous?.focus();
+// 정산은 주문 체험과 독립된 합성 자료다. 현재 필터와 조회 세대가 일치할 때만 화면을 갱신한다.
+let revision=0, timer;
+function lookup(){
+    const version=++revision;
+    clearTimeout(timer);
+    if(!online||location.hash!=='#sales'){
+        show('source','저장된 예시 · 2026년 1월');
+        return;
+    }
+    const store=+byId('store').value, day=+byId('day').value, reason=+byId('why').value;
+    show('source','저장된 예시 표시 중 · 서버 확인 중');
+    timer=setTimeout(async()=>{
+        try{
+            const offset=page*perPage;
+            const first=Math.floor(offset/20);
+            const size=Math.min(perPage,filtered.length-offset);
+            const query=i=>read('issues?'+new URLSearchParams({store,day,reason,page:i}));
+            const [agg,a,b]=await Promise.all([read('summary'),query(first),
+                offset%20+size>20?query(first+1):Promise.resolve([])]);
+            if(version!==revision)return;
+            const items=[...a,...b].slice(offset%20,offset%20+size);
+            // 서버의 합성 원본과 묶음 자료가 다르면 서로 다른 시점의 페이지를 합치지 않는다.
+            if(JSON.stringify(items)!==JSON.stringify(filtered.slice(offset,offset+size))||
+                JSON.stringify(agg)!==JSON.stringify(daily))throw new Error('자료 버전 불일치');
+            const active=byId('rows').querySelector('[aria-pressed=true]');
+            const idx=[...byId('rows').querySelectorAll('button')].indexOf(active);
+            const focused=byId('rows').contains(document.activeElement);
+            const focusIndex=[...byId('rows').querySelectorAll('button')].indexOf(document.activeElement);
+            metrics(agg);
+            render(items);
+            const rows=byId('rows').querySelectorAll('button');
+            if(idx>0)selectRow(items[idx],rows[idx],false);
+            if(focused)rows[focusIndex]?.focus({preventScroll:true});
+            show('source','서버 조회 완료 · '+new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+' 한국시간');
+        }catch{
+            if(version===revision)show('source','서버 확인 불가 · 저장된 예시를 보고 있어요.');
+        }
+    },320);
+}
+byId('reload').onclick=lookup;
+byId('reload').hidden=!online;
+
 // 해시 링크로 두 체험 화면을 직접 공유하고 뒤로가기를 지원한다.
 function route(){
     const sales=location.hash==='#sales';
@@ -120,6 +233,7 @@ function route(){
         else a.removeAttribute('aria-current');
     });
     document.title=(sales?'매장 정산':'커피 주문')+' · 카페의 하루';
+    lookup();
     window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);

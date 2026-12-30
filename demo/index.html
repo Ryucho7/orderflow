@@ -2,7 +2,7 @@
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src data: 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://gdwnnq5393.execute-api.ap-southeast-2.amazonaws.com; script-src 'self'; style-src 'self'; font-src data: 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2236%22%20height%3D%2236%22%20viewBox%3D%220%200%2040%2040%22%20aria-hidden%3D%22true%22%3E%3Cpath%20fill%3D%22%23f7ac50%22%20stroke%3D%22%23193c36%22%20stroke-width%3D%222.6%22%20stroke-linejoin%3D%22round%22%20d%3D%22M3%2018%204%204l10%206q6-2%2012%200L36%204l1%2014q4%2018-17%2018T3%2018Z%22%2F%3E%3Cpath%20d%3D%22M12%2020v2m16-2v2m-12%205q3%202%204-1%201%203%204%201%22%20fill%3D%22none%22%20stroke%3D%22%23193c36%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.6%22%2F%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="font.css"><link rel="stylesheet" href="style.css">
 <title>주문과 정산 체험 · Ryucho7</title>
@@ -15,10 +15,11 @@
 <!-- 한 주문을 처음 보낸 결과와 같은 번호로 다시 보낸 결과를 함께 표시한다. -->
 <section id="order-panel">
 <div class="heading"><h1>두 번 누르면 두 번 주문될까요?</h1>
-<p>주문 확인이 오지 않는 상황을 연습해 보세요. 실제 주문이나 결제는 없어요.</p></div>
+<p>확인 알림이 끊기는 상황을 연습해 보세요. 체험 기록은 30분 후 만료되며 결제는 없어요.</p></div>
+<div class="live"><span id="session" role="status">체험 주문 확인</span><button id="refresh">내 합계 조회</button></div>
 <div class="sim">
 <div class="panel config">
-<div class="row"><h2>내 주문서</h2><span>주문 번호 042</span></div>
+<div class="row"><h2>내 주문서</h2><span id="ticket">주문 번호 042</span></div>
 <div class="row item"><svg viewBox="-94 -100 188 180" width="84" height="84" aria-hidden="true"><g id="mug" stroke="#253d36" stroke-width="4" stroke-linejoin="round"><ellipse fill="#f7e5bc" cx="0" cy="55" rx="77" ry="10"/>
 <path d="M47 0Q90 -5 74 22Q68 34 41 34" stroke-width="11" fill="none"/><path d="M47 0Q90 -5 74 22Q68 34 41 34" stroke-width="4" stroke="#fffaf0" fill="none"/>
 <path fill="#fffaf0" d="M-56 -9H56Q53 56 15 56H-15Q-53 56 -56 -9Z"/><ellipse fill="#80402b" cy="-9" rx="56" ry="10"/><path d="M0 39C-37 17 -8 9 0 23C8 9 37 17 0 39" fill="#ee633c" stroke="none"/>
@@ -31,7 +32,7 @@
 <button id="reset" class="text">처음부터 다시 하기</button>
 </div>
 <div class="panel terminal">
-<div class="row"><h2>매장에 들어온 주문</h2><span>042</span></div>
+<div class="row"><h2>매장에 들어온 주문</h2><span id="storeTicket">042</span></div>
 <svg class="barista" viewBox="-165 -100 330 192" aria-hidden="true"><!-- 앞발과 눈은 주문 상태를 알려 주는 그림의 일부다. -->
 <g id="cat" stroke="#263d37" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
  <path fill="#f79b4b" d="M-86 66Q-109 38 -93 -12L-86 -83Q-84 -96 -72 -87L-30 -54Q0 -61 32 -54L75 -85Q86 -91 87 -76L93 -7Q109 45 77 67Z"/>
@@ -50,7 +51,7 @@
 </div>
 </div></div>
 <details class="more"><summary>어떻게 한 번만 접수될까요?</summary>
-<p>이 가게는 같은 주문 번호를 한 번만 저장해요. 실제 가게에서도 이렇게 처리하는지는 다를 수 있어요. 접수가 불확실하면 매장에 먼저 확인하세요.</p>
+<p>이 가게는 같은 주문 번호를 한 번만 저장해요. 공개 체험은 수량과 임의 번호만 서버에 보내고, 알림이 오지 않는 상황을 화면에서 연출해요. 새로고침하면 새 방문으로 시작해요. 실제 가게에서도 이렇게 처리하는지는 다를 수 있어요. 접수가 불확실하면 매장에 먼저 확인하세요.</p>
 <ol id="events" aria-label="처리 순서"></ol><a href="https://ryucho7.github.io/#order-tech">개발 이야기 · 중복 방지와 재전송</a></details>
 <a class="next" href="#sales">사장님으로 장부 맞춰 보기</a>
 </section>
@@ -73,6 +74,7 @@
  <path fill="none" stroke-width="3" d="M-52 80v-9m15 9v-9m72 9v-9m16 9v-9"/>
 </g>
 <g transform="translate(65 0) rotate(14)" stroke="#263d37" stroke-linejoin="round" stroke-width="4"><path fill="white" d="M0 0H66V80L55 73 44 80 33 73 22 80 11 73 0 80Z"/><path d="M12 18H54M12 33H54M12 48H43"/></g></svg></div>
+<div class="live"><span id="source" role="status">저장된 예시</span><button id="reload">다시 조회</button></div>
 <div class="filters"><label>매장<select id="store"><option value="0">전체 매장</option></select></label><label>영업일<select id="day"><option value="0">1월 전체</option></select></label><button id="clear">초기화</button><button id="example">결제 기록이 없는 주문 보기</button></div>
 <dl class="panel metrics"><div><dt>정산에 넣을 금액</dt><dd id="net"></dd></div><div><dt>살펴본 거래</dt><dd id="lines"></dd></div><div><dt>확인이 필요한 거래</dt><dd id="hold"></dd></div><div><dt>전액 취소</dt><dd id="cancel"></dd></div></dl>
 <div class="lookup">

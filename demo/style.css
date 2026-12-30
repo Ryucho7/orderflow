@@ -123,3 +123,8 @@ td button{padding:0;border:none;background:none;min-width:48px;color:var(--green
 .sales-head svg{flex:none}
 @media(max-width:850px){.sales-head svg{display:none}}
 @media(max-width:380px){fieldset label{font-size:15px}}
+
+/* 서버에서 읽은 합계인지, 저장된 예시인지 동작 가까이에서 안내한다. */
+.live{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:0 0 20px;background:#e1eee4;color:#17493e;padding:10px 16px;border-radius:16px;font-weight:640}
+.live button{flex:none;font-size:15px}
+@media(max-width:640px){.live{font-size:15px;padding:10px 12px;gap:8px}.live button{padding:0 10px;font-size:14px}.heading{padding-bottom:16px}}
