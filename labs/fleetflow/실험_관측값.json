@@ -1,0 +1,195 @@
+{
+  "설명": "합성 입력만 사용하는 Linux 컨테이너 실험. rerun은 ③ 본문 측정, final은 구형 기본 키 교체 검증 보강 후 재실행, bulkall은 ⑧의 대량 적재 비교까지 추가한 전체 실행이다. 통합테스트 두 줄은 각 Java 앱에서 별도 실행했다.",
+  "rerun": {
+    "SCHEMA": {
+      "first": {
+        "normal": "MIGRATED",
+        "fresh": "CREATED",
+        "busy": "55P03",
+        "drift": "P1001",
+        "duplicate": "P1002"
+      },
+      "after_unlock": 3,
+      "held": 2,
+      "rerun_verified": 3
+    },
+    "PAGES": {
+      "row": {
+        "rows": 6321,
+        "runs": 10,
+        "max_ms": 7.492,
+        "min_ms": 4.623,
+        "build_ms": 0.0,
+        "write_ms": 4.886,
+        "combined_ms": 4.886
+      },
+      "page": {
+        "rows": 98,
+        "runs": 10,
+        "max_ms": 70.977,
+        "min_ms": 66.163,
+        "build_ms": 65.059,
+        "write_ms": 2.612,
+        "combined_ms": 67.687
+      }
+    },
+    "MOVE": {
+      "stale_detected": true,
+      "late_write": "blocked",
+      "corrupt": "rolled_back",
+      "recovered_by_receipt": true,
+      "copied_sales": 1,
+      "copied_lines": 1,
+      "points": 600,
+      "generation": 8,
+      "repeated_switches": 0,
+      "original_sales": 2
+    },
+    "RELEASE": {
+      "single_slot": "504",
+      "held": "200 v2:0",
+      "inflight": "200 v1:7",
+      "new": "200 v2:7",
+      "rollback": "200 v1:7",
+      "resumed": "200 v2:7"
+    }
+  },
+  "final": {
+    "SCHEMA": {
+      "first": {
+        "normal": "MIGRATED",
+        "fresh": "CREATED",
+        "busy": "55P03",
+        "drift": "P1001",
+        "duplicate": "P1002"
+      },
+      "after_unlock": 3,
+      "held": 2,
+      "rerun_verified": 3
+    },
+    "PAGES": {
+      "row": {
+        "rows": 6321,
+        "runs": 10,
+        "max_ms": 8.248,
+        "min_ms": 4.06,
+        "build_ms": 0.0,
+        "write_ms": 4.418,
+        "combined_ms": 4.418
+      },
+      "page": {
+        "rows": 98,
+        "runs": 10,
+        "max_ms": 76.149,
+        "min_ms": 64.736,
+        "build_ms": 63.436,
+        "write_ms": 2.471,
+        "combined_ms": 66.672
+      }
+    },
+    "MOVE": {
+      "stale_detected": true,
+      "late_write": "blocked",
+      "corrupt": "rolled_back",
+      "recovered_by_receipt": true,
+      "copied_sales": 1,
+      "copied_lines": 1,
+      "points": 600,
+      "generation": 8,
+      "repeated_switches": 0,
+      "original_sales": 2
+    },
+    "RELEASE": {
+      "single_slot": "504",
+      "held": "200 v2:0",
+      "inflight": "200 v1:7",
+      "new": "200 v2:7",
+      "rollback": "200 v1:7",
+      "resumed": "200 v2:7"
+    }
+  },
+  "통합테스트": [
+    "REDISLAB ping=PONG write=OOM cache=0 requests=2 orders=1 receipts=1 restored=OK",
+    "RECEIPTLAB matched=100 unique=99 ambiguous=1 eligible=94 replay=0"
+  ],
+  "bulkall": {
+    "SCHEMA": {
+      "first": {
+        "normal": "MIGRATED",
+        "fresh": "CREATED",
+        "busy": "55P03",
+        "drift": "P1001",
+        "duplicate": "P1002"
+      },
+      "after_unlock": 3,
+      "held": 2,
+      "rerun_verified": 3
+    },
+    "PAGES": {
+      "row": {
+        "rows": 6321,
+        "runs": 10,
+        "max_ms": 5.023,
+        "min_ms": 3.993,
+        "build_ms": 0.0,
+        "write_ms": 4.357,
+        "combined_ms": 4.357
+      },
+      "page": {
+        "rows": 98,
+        "runs": 10,
+        "max_ms": 66.178,
+        "min_ms": 63.099,
+        "build_ms": 62.536,
+        "write_ms": 2.189,
+        "combined_ms": 64.698
+      }
+    },
+    "MOVE": {
+      "stale_detected": true,
+      "late_write": "blocked",
+      "corrupt": "rolled_back",
+      "recovered_by_receipt": true,
+      "copied_sales": 1,
+      "copied_lines": 1,
+      "points": 600,
+      "generation": 8,
+      "repeated_switches": 0,
+      "original_sales": 2
+    },
+    "BULK": {
+      "rows": 50000,
+      "insert_statements": 100,
+      "trials_ms": {
+        "insert_500": [
+          160.174,
+          151.381,
+          154.276,
+          162.664,
+          156.829,
+          167.075
+        ],
+        "copy": [
+          103.292,
+          103.197,
+          104.855,
+          103.068,
+          101.984,
+          107.191
+        ]
+      },
+      "median_ms": {
+        "insert_500": 158.502,
+        "copy": 103.245
+      }
+    },
+    "RELEASE": {
+      "single_slot": "504",
+      "held": "200 v2:0",
+      "inflight": "200 v1:7",
+      "new": "200 v2:7",
+      "rollback": "200 v1:7",
+      "resumed": "200 v2:7"
+    }
+  }
+}

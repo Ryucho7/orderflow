@@ -14,6 +14,16 @@
 
 > HTML은 저장소를 내려받은 뒤 브라우저로 여세요. 본문과 코드 발췌는 오프라인에서도 읽을 수 있습니다. 행 번호 링크는 이 저장소의 소스로 연결됩니다.
 
+[기술 블로그에서 읽기](https://ryucho7.github.io/blog/)
+
+## [운영에서 배운 백엔드 · 기술 글 7편](docs/운영에서_배운_백엔드/운영에서_배운_백엔드_목차.md)
+
+[서버 13대 순차 배포와 AWS 후보 전환](docs/운영에서_배운_백엔드/05_서버_순차_배포에서_Docker와_AWS_전환까지.md)에서는 Docker로 전환 중인 요청과 원복을 직접 확인합니다. [복원 성능 실험](docs/운영에서_배운_백엔드/03_복원_저장_시간과_페이지_생성_비용.md)에서는 저장 시간이 짧아졌는데도 페이지 조립을 포함한 전체 시간이 더 길어진 이유를 분석합니다.
+
+### 결제는 승인됐는데 매장에는 주문이 없다면?
+
+[승인 5초 전에 만료된 주문 권한을 추적한 기술 글](docs/결제는_승인됐는데_주문은_왜_없을까.md)에서 실제 장애의 순서를 OrderFlow에 옮겼습니다. 만료된 브라우저 요청은 401로 유지하면서, 서버가 같은 승인 기록을 대조해 전송 작업을 한 건만 만드는 과정을 보여줍니다. 동시 통지와 SQL 오류도 [테스트 전용 실험](src/test/java/io/github/ryucho7/orderflow/adapter/web/PaymentExpiryTest.java)에서 재현할 수 있습니다.
+
 ## 한 주문의 세 가지 상태
 
 | 관찰 시점 | 승인 | 전달 확인 | POS에 저장된 주문 |
@@ -51,7 +61,7 @@ flowchart LR
 
 ## 실험 결과
 
-- **테스트 56개**가 통과했습니다. 주문 앱 54개, 집계 앱 2개입니다. [주문 통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)와 [집계 검증](ledger/src/test/java/io/github/ryucho7/ledger/ApprovalConsumerTest.java)은 Testcontainers로 독립 DB를 사용합니다.
+- **테스트 64개**가 통과했습니다. 주문 앱 62개(결제 권한 만료 실험 7개와 Redis 쓰기 거절 실험 포함), 집계 앱 2개입니다. [주문 통합 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java)와 [집계 검증](ledger/src/test/java/io/github/ryucho7/ledger/ApprovalConsumerTest.java)은 Testcontainers로 독립 DB를 사용합니다.
 - **매출 조회 p95는 5.37 ms에서 4.63 ms로 약 13.8% 줄었습니다.** 로컬 합성 주문 24만 건, 동시 요청 6개, 조건별 960회 측정입니다. 매장과 승인일 기준의 [부분 복합 인덱스](src/main/resources/db/migration/V8__tenant_sales.sql)를 [동일 데이터](scripts/load.mjs)에서 비교했습니다.
 - **복구 실험**은 집계 서비스를 잠시 중지한 뒤 승인이 가능한지, 복구 후 이벤트 중복으로 금액이 늘지 않는지 확인합니다. [재현 스크립트](scripts/verify-lab.mjs) · [관측 검증](scripts/monitor.mjs)
 

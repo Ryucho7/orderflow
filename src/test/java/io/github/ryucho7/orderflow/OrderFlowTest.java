@@ -573,6 +573,45 @@ class OrderFlowTest {
         assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isOne();
     }
 
+    /** 살아 있는 Redis가 메모리 상한 때문에 쓰기만 거절해도 커밋된 주문을 다시 만들지 않는다. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void redisPongsButRejectsWrites(CapturedOutput output) throws Exception {
+        String key = "lab-redis-write";
+        String cache = "orderflow:seen:" + key;
+        // 이 클래스 전용 일회성 Redis의 원래 메모리 상한을 보존한다. 실제 운영 장애의 원인은 모사하지 않는다.
+        String limit = cli("CONFIG", "GET", "maxmemory").lines().reduce((a,b) -> b).orElseThrow();
+        assertThat(cli("CONFIG", "GET", "maxmemory-policy")).endsWith("noeviction");
+        try {
+            assertThat(cli("CONFIG", "SET", "maxmemory", "1")).isEqualTo("OK");
+            assertThat(cli("PING")).isEqualTo("PONG");
+            assertThat(cli("SET", "lab:probe", "1")).contains("OOM");
+            UUID id = place(key);
+            assertThat(place(key)).isEqualTo(id);
+            assertThat(output.getOut()).contains("Redis write unavailable, order remains committed");
+            assertThat(cli("EXISTS", cache)).isEqualTo("0");
+            assertThat(sql.sql("select count(*) from orders").query(Integer.class).single()).isOne();
+            approve(id, Scenario.NORMAL);
+            assertThat(worker.deliverNext()).isTrue();
+            assertThat(worker.deliverNext()).isFalse();
+            assertThat(sql.sql("select count(*) from pos_receipts").query(Integer.class).single()).isOne();
+        } finally {
+            assertThat(cli("CONFIG", "SET", "maxmemory", limit)).isEqualTo("OK");
+        }
+        // 복구 판정에는 실제 쓰기 성공도 포함한다.
+        assertThat(cli("SET", "lab:probe", "1", "EX", "10")).isEqualTo("OK");
+        System.out.println("REDISLAB ping=PONG write=OOM cache=0 requests=2 orders=1 receipts=1 restored=OK");
+    }
+
+    /** redis-cli 직결 결과와 앱의 예외 처리 결과를 독립적으로 확인한다. */
+    private String cli(String... args) throws Exception {
+        var cmd = new java.util.ArrayList<>(List.of("redis-cli", "--raw"));
+        cmd.addAll(List.of(args));
+        var result = redis.execInContainer(cmd.toArray(String[]::new));
+        assertThat(result.getExitCode()).isZero();
+        return result.getStdout().strip();
+    }
+
     /** 캐시에 키만 남은 경우에도 DB 주문이 실제로 생성돼야 한다. */
     @Test
     void staleRedisHintCannotInventAnOrder() throws Exception {
