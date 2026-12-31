@@ -1,0 +1,10 @@
+# 로컬 빌드, 테스트 결과와 임시 장부는 공개하지 않는다.
+.gradle/
+build/
+__pycache__/
+*.env
+*.db
+*.db-*
+*.zip
+*.jar
+*.log

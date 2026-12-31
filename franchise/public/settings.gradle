@@ -1,0 +1,2 @@
+// 기존 로컬 빌드와 분리한 공개판이다.
+rootProject.name='city-public'

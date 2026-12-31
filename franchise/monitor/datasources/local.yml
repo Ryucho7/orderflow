@@ -1,0 +1,9 @@
+# 외부 연결 없이 같은 스택의 Prometheus만 사용한다.
+apiVersion: 1
+datasources:
+  - name: Franchise
+    uid: local
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+    access: proxy

@@ -1,0 +1,55 @@
+// 다섯 기능을 독립 라이브러리로 컴파일하고 본사 앱에서만 조립한다.
+plugins { id 'org.springframework.boot' version '3.5.16' apply false }
+subprojects {
+    apply plugin: 'java-library'
+    if (System.getenv('FLOW_HOME')) layout.buildDirectory.set(file(System.getenv('FLOW_HOME')+'/'+name+'/build'))
+    repositories { mavenCentral() }
+    java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+    dependencies {
+        api platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+        api 'org.springframework.boot:spring-boot-starter-jdbc'
+        api 'org.springframework:spring-web'
+        testImplementation 'org.springframework.boot:spring-boot-starter-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+    tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8'; options.compilerArgs.add('-parameters') }
+    test { useJUnitPlatform() }
+}
+project(':SyncFlow') {
+    dependencies {
+        implementation project(':StockFlow')
+        implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+        runtimeOnly 'org.xerial:sqlite-jdbc:3.49.1.0'
+    }
+}
+configure([project(':TrafficFlow'),project(':SearchFlow')]) {
+    dependencies {
+        api 'org.springframework.boot:spring-boot-starter-data-redis'
+        api 'org.springframework.kafka:spring-kafka'
+        implementation 'com.fasterxml.jackson.core:jackson-databind'
+    }
+}
+project(':HQ') {
+    apply plugin:'org.springframework.boot'
+    dependencies {
+        ['SyncFlow','StockFlow','SearchFlow','DeployFlow','TrafficFlow'].each { implementation project(':'+it) }
+        implementation 'org.springframework.boot:spring-boot-starter-websocket'
+        implementation 'org.springframework.boot:spring-boot-starter-actuator'
+        runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+        runtimeOnly 'org.postgresql:postgresql'
+        implementation 'org.flywaydb:flyway-database-postgresql'
+    }
+    bootJar { archiveFileName='hq.jar' }
+    // 3D 상점가가 사용하는 라이선스와 로컬 번들을 함께 패키징한다.
+    processResources {
+        // 허용 목록의 업무 소스만 개발자 화면에서 제공한다. 설정과 환경 파일은 제외한다.
+        ['SyncFlow','StockFlow','SearchFlow','DeployFlow','TrafficFlow'].each { mod ->
+            from("../"+mod+"/src/main/java/flow") { include mod+'.java'; rename { it+'.txt' }; into 'static/source' }
+        }
+        from("src/main/java/flow") { include 'Api.java','Operations.java'; rename { it+'.txt' }; into 'static/source' }
+        from("src/main/resources/db/migration") { include 'V1__franchise.sql'; rename { 'schema.sql.txt' }; into 'static/source' }
+        from('../../../ryucho7.github.io/cafe-3d') { include 'three.js','three-LICENSE.txt'; into 'static' }
+        from('../../../ryucho7.github.io') { include 'PretendardVariable.woff2','Pretendard-OFL.txt'; into 'static' }
+    }
+    tasks.register('prepareRuntime') { doLast { configurations.runtimeClasspath.files.size() } }
+}
