@@ -1,5 +1,9 @@
 # Flow City · 가맹점 운영실
 
+[SyncFlow](https://github.com/Ryucho7/syncflow) · [StockFlow](https://github.com/Ryucho7/stockflow) · [TrafficFlow](https://github.com/Ryucho7/trafficflow) · [SearchFlow](https://github.com/Ryucho7/searchflow) · [DeployFlow](https://github.com/Ryucho7/deployflow)
+
+각 라이브러리는 자체 Gradle 빌드와 테스트를 제공합니다. 본사와 공개판은 같은 Git 서브모듈 커밋을 사용합니다. [통합 빌드 방법](가맹점_운영실_실행과_실험.md) · [3D 상점가 매출과 재고](https://ryucho7.github.io/cafe-3d/?hq=live)
+
 **본사가 가격을 바꿀 때 부산점의 인터넷이 끊겼다면, 매출은 얼마로 기록될까요?**
 
 [3D 운영실 열기](https://ryucho7.github.io/flow-city/) · [재고와 발주](https://ryucho7.github.io/flow-city/#stock) · [선착순 쿠폰](https://ryucho7.github.io/flow-city/#traffic) · [상품 검색](https://ryucho7.github.io/flow-city/#search) · [배포 실험](https://ryucho7.github.io/flow-city/#deploy)
@@ -14,11 +18,11 @@
 
 | 기능 | GitHub Pages와 AWS | 로컬 환경 |
 |---|---|---|
-| [SyncFlow](SyncFlow/src/main/java/flow/SyncFlow.java) | 판매 당시 가격 보존, 미확인 판매 재처리, 가상 매장 수 집계 | SQLite 단말, PostgreSQL 본사, 가상 매장 1만 곳의 HTTP 수신 확인 |
-| [StockFlow](StockFlow/src/main/java/flow/StockFlow.java) | 원래 Java의 기한순 배정, 취소, 발주, 매장 이동 | PostgreSQL 트랜잭션과 잠금, 동시 예약 검증 |
-| [TrafficFlow](TrafficFlow/src/main/java/flow/TrafficFlow.java) | 탭별 가상 행사에서 순번과 한정 수량 모의 발급 | Redis Lua, Kafka, PostgreSQL, k6 가상 참여자 10만 명 |
-| [SearchFlow](SearchFlow/src/main/java/flow/SearchFlow.java) | 메뉴 8개의 초성·한 글자 차이 검색과 메뉴 분류 추천 | Elasticsearch, Kafka, Redis, 별도 합성 상품 100만 건 비교 |
-| [DeployFlow](DeployFlow/src/main/java/flow/DeployFlow.java) | 20개 가상 경로의 상태 판정과 자동 복귀 | 격리된 HTTP 서버 두 대에서 503과 복귀 검증 |
+| [SyncFlow](https://github.com/Ryucho7/syncflow/blob/main/src/main/java/flow/SyncFlow.java) | 판매 당시 가격 보존, 미확인 판매 재처리, 가상 매장 수 집계 | SQLite 단말, PostgreSQL 본사, 가상 매장 1만 곳의 HTTP 수신 확인 |
+| [StockFlow](https://github.com/Ryucho7/stockflow/blob/main/src/main/java/flow/StockFlow.java) | 원래 Java의 기한순 배정, 취소, 발주, 매장 이동 | PostgreSQL 트랜잭션과 잠금, 동시 예약 검증 |
+| [TrafficFlow](https://github.com/Ryucho7/trafficflow/blob/main/src/main/java/flow/TrafficFlow.java) | 탭별 가상 행사에서 순번과 한정 수량 모의 발급 | Redis Lua, Kafka, PostgreSQL, k6 가상 참여자 10만 명 |
+| [SearchFlow](https://github.com/Ryucho7/searchflow/blob/main/src/main/java/flow/SearchFlow.java) | 메뉴 8개의 초성·한 글자 차이 검색과 메뉴 분류 추천 | Elasticsearch, Kafka, Redis, 별도 합성 상품 100만 건 비교 |
+| [DeployFlow](https://github.com/Ryucho7/deployflow/blob/main/src/main/java/flow/DeployFlow.java) | 20개 가상 경로의 상태 판정과 자동 복귀 | 격리된 HTTP 서버 두 대에서 503과 복귀 검증 |
 
 공개 체험은 임의 식별자와 모의 판매·재고·검색한 메뉴 번호를 시드니 리전에서 처리합니다. 실제 거래 정보와 개인 정보를 입력하지 마세요. 탭의 임시 장부는 최대 180회 변경할 수 있습니다. 개설 2시간 뒤 접근이 만료되고 DynamoDB TTL이 비동기로 삭제합니다. 새 체험은 별도 장부를 엽니다. 기존 상점가 주문과 결제는 바뀌지 않습니다.
 

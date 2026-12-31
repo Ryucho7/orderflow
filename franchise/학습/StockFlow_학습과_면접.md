@@ -26,7 +26,7 @@
 
 라떼 한 잔은 원두 18g과 우유 180mL를 동시에 사용합니다. 각 재료로 만들 수 있는 정수 잔 수 중 작은 쪽이 판매 한도입니다.
 
-[원문 · StockFlow.java 16-22행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L16-L22)
+[원문 · StockFlow.java 16-22행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L16-L22)
 
 **직접 확인** 원두 900g과 우유 1,800mL를 레시피로 나누세요. 아메리카노 한 잔만 판매할 때 어떤 재료를 쓰는지도 읽으세요.
 
@@ -44,7 +44,7 @@
 
 QR과 키오스크가 별도로 보유량을 계산하면 같은 마지막 잔을 약속할 수 있습니다. 두 채널은 하나의 배정 메서드로 들어가며 어느 경로의 예약인지 따로 남깁니다.
 
-[원문 · StockFlow.java 54-60행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L54-L60)
+[원문 · StockFlow.java 54-60행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L54-L60)
 
 **직접 확인** QR 예약을 한 번, 키오스크 예약을 한 번 누르세요. 예약 목록의 경로와 재고를 확인하세요.
 
@@ -62,7 +62,7 @@ QR과 키오스크가 별도로 보유량을 계산하면 같은 마지막 잔�
 
 사용 기한이 빠른 로트부터 배정하는 정책을 FEFO라고 합니다. 한 묶음이 부족하면 남은 필요량만 다음 묶음에서 가져오고 두 출처를 모두 기록합니다.
 
-[원문 · StockFlow.java 33-39행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L33-L39)
+[원문 · StockFlow.java 33-39행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L33-L39)
 
 **직접 확인** 예약 두 건을 유지한 상태로 부산점 원두의 두 로트를 비교하세요. 처음에는 360g과 540g이었습니다.
 
@@ -80,7 +80,7 @@ QR과 키오스크가 별도로 보유량을 계산하면 같은 마지막 잔�
 
 취소는 원래 묶음에 배정량을 더합니다. 판매는 이미 배정한 재료의 사용을 확정합니다. 두 동작 모두 예약 상태에서만 한 번 진행할 수 있습니다.
 
-[원문 · StockFlow.java 61-68행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L61-L68)
+[원문 · StockFlow.java 61-68행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L61-L68)
 
 **직접 확인** QR 예약을 취소하고 키오스크 예약은 판매하세요. 각 버튼을 누른 직후 우유 잔량을 비교하세요.
 
@@ -98,7 +98,7 @@ QR과 키오스크가 별도로 보유량을 계산하면 같은 마지막 잔�
 
 로컬에서는 PostgreSQL 트랜잭션 잠금 번호 8271을 공유합니다. 가용량을 읽기 전에 잠금을 얻고 상태 변경이 끝날 때까지 다른 예약이 같은 계산에 들어가지 않게 합니다.
 
-[원문 · StockFlow.java 25-30행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L25-L30)
+[원문 · StockFlow.java 25-30행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L25-L30)
 
 **직접 확인** 마지막 180mL를 두 요청이 각각 읽은 경우와 첫 요청이 잠금을 풀고 나서 두 번째가 읽은 경우를 그리세요.
 
@@ -116,7 +116,7 @@ QR과 키오스크가 별도로 보유량을 계산하면 같은 마지막 잔�
 
 남은 재료가 5잔분 미만이면 20잔분을 발주 목록에 올립니다. 계속 부족해도 같은 재료의 대기 요청은 하나만 유지합니다.
 
-[원문 · StockFlow.java 45-50행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L45-L50)
+[원문 · StockFlow.java 45-50행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L45-L50)
 
 **직접 확인** 새 체험에서 라떼를 5잔 예약하고 입고 예정을 보세요. 6번째와 7번째 예약 뒤도 비교하세요.
 
@@ -134,7 +134,7 @@ restock의 기본 키가 재료 이름이고 중복 INSERT를 무시합니다. �
 
 입고가 확정돼야 새 로트가 생깁니다. 발주 목록을 읽어 부산점에 7일 뒤까지 쓸 수 있는 묶음을 만들고 같은 처리에서 대기 목록을 비웁니다.
 
-[원문 · StockFlow.java 76-80행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L76-L80)
+[원문 · StockFlow.java 76-80행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L76-L80)
 
 **직접 확인** 앞 단계의 7건을 유지하고 발주분 입고를 누르세요. 잔량을 확인한 다음 같은 버튼을 다시 눌러 보세요.
 
@@ -152,7 +152,7 @@ restock의 기본 키가 재료 이름이고 중복 INSERT를 무시합니다. �
 
 강남점의 사용 가능한 우유 900mL를 부산점으로 옮깁니다. 이동 전후 합계는 같아야 하고 도착한 로트도 원래 기한을 유지해야 합니다.
 
-[원문 · StockFlow.java 70-74행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L70-L74)
+[원문 · StockFlow.java 70-74행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L70-L74)
 
 **직접 확인** 새 체험에서 강남점 우유 900mL 이동을 누르세요. 두 매장의 유효 우유 잔량과 이동한 묶음의 기한을 확인하세요.
 
@@ -170,7 +170,7 @@ restock의 기본 키가 재료 이름이고 중복 INSERT를 무시합니다. �
 
 예약한 뒤에도 재료의 기한은 흐릅니다. 확정 때 배정된 원재료를 다시 검사해 기한이 지났다면 판매를 막습니다. 기한이 지난 재료는 가용량 계산에서도 제외됩니다.
 
-[원문 · StockFlow.java 63-68행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/StockFlow/src/main/java/flow/StockFlow.java#L63-L68)
+[원문 · StockFlow.java 63-68행](https://github.com/Ryucho7/stockflow/blob/49a8d9cb43a9df85edb791fb0bcf02dd267e850a/src/main/java/flow/StockFlow.java#L63-L68)
 
 **직접 확인** 기한 지난 재료 폐기 전후에 부산점의 가용 우유량과 폐기 대기 행을 비교하세요.
 
@@ -206,7 +206,7 @@ restock의 기본 키가 재료 이름이고 중복 INSERT를 무시합니다. �
 
 매장에서 먼저 판매한 뒤 본사에 전송할 때는 재고가 부족할 수 있습니다. 판매 기록은 보존하고 배정에 실패한 건을 재고 검토로 분리합니다.
 
-[원문 · SyncFlow.java 66-74행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L66-L74)
+[원문 · SyncFlow.java 66-74행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L66-L74)
 
 **직접 확인** 새 체험에서 우유 10잔분을 모두 예약하세요. 매장 동기화에서 라떼를 한 잔 판매하고 본사 장부와 재고를 대조하세요.
 

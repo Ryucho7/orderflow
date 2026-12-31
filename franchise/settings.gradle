@@ -1,3 +1,4 @@
 // 기존 주문 빌드와 독립적으로 여섯 모듈을 묶는다.
+apply from: file('modules.gradle')
 rootProject.name = 'franchise'
 include 'SyncFlow','TrafficFlow','StockFlow','SearchFlow','DeployFlow','HQ'

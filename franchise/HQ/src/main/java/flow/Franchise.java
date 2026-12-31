@@ -8,6 +8,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @SpringBootApplication
 public class Franchise {
+    /** 판매 원장이 새 UUID를 기록한 트랜잭션에서 재고 서비스의 프록시를 호출한다. */
+    @org.springframework.context.annotation.Bean
+    SyncFlow.Allocator stockAllocator(StockFlow stock){
+        return stock::allocate;
+    }
+
     /** 영업일과 로그의 기준을 한국시간으로 통일한다. */
     public static void main(String[] args){
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Seoul"));

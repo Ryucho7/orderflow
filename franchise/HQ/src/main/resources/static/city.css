@@ -64,3 +64,5 @@ button{font-size:15px;padding-inline:10px}
 #evidence td button{display:block;width:100%;margin:8px 0}
 footer{font-size:13px}.feedback{min-height:36px;padding:6px 0}
 }
+/* 실습 설명에 이어지는 저장소 링크다. */
+#projectSource{display:inline-flex;align-items:center;min-height:48px;color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:4px}

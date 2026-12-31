@@ -8,7 +8,7 @@
 
 부산점은 메뉴와 판매 대기열, 연결 설정을 따로 보관합니다. 로컬 단말은 SQLite 파일에 쓰고 본사는 PostgreSQL에 씁니다. 공개 체험은 두 역할을 한 임시 장부에서 재현합니다.
 
-[원문 · SyncFlow.java 30-34행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L30-L34)
+[원문 · SyncFlow.java 30-34행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L30-L34)
 
 **직접 확인** 새 체험의 매장 동기화 탭에서 본사와 부산점 가격을 읽고 미확인 판매 수를 적으세요.
 
@@ -44,7 +44,7 @@
 
 단말은 품목 번호로 현재 판매 가능한 메뉴를 찾고 가격과 버전을 한 번의 INSERT SELECT로 복사합니다. 판매와 전송 대상이 같은 행이므로 전송 목록만 빠질 틈이 줄어듭니다.
 
-[원문 · SyncFlow.java 50-54행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L50-L54)
+[원문 · SyncFlow.java 50-54행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L50-L54)
 
 **직접 확인** 연결을 끊은 상태에서 아메리카노 판매를 한 번 누르세요. 개발자 모드의 pending과 totals.received를 읽으세요.
 
@@ -62,7 +62,7 @@
 
 ACK는 수신 측의 처리 확인 응답입니다. 본사가 판매를 저장하고도 ACK가 사라지면 단말은 결과를 모릅니다. 이 구간에서 미확인 건을 지우면 복구할 단서를 잃습니다.
 
-[원문 · SyncFlow.java 62-77행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L62-L77)
+[원문 · SyncFlow.java 62-77행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L62-L77)
 
 **직접 확인** 앞의 판매를 유지한 채 응답 유실을 누르세요. 본사 수신 수와 미확인 판매 수를 함께 읽으세요.
 
@@ -80,7 +80,7 @@ ACK는 수신 측의 처리 확인 응답입니다. 본사가 판매를 저장�
 
 본사 판매 ID에는 유일성이 있습니다. 새 행이 들어간 경우에만 재고를 차감하고, 이미 있는 판매라면 품목·가격·버전을 대조합니다. 정상적인 중복은 기존 결과로 수습합니다.
 
-[원문 · SyncFlow.java 68-77행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L68-L77)
+[원문 · SyncFlow.java 68-77행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L68-L77)
 
 **직접 확인** 다시 연결을 누르고 판매 장부를 읽으세요. 재고·발주 탭의 원두를 확인한 뒤 돌아오세요.
 
@@ -98,7 +98,7 @@ ACK는 수신 측의 처리 확인 응답입니다. 본사가 판매를 저장�
 
 가격 변경과 판매 중지는 정책이 다릅니다. 이전 가격에 판 정상 상품은 당시 가격으로 반영하지만 이미 중지된 상품은 수신 기록만 남기고 검토 대상으로 분리합니다.
 
-[원문 · SyncFlow.java 65-72행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L65-L72)
+[원문 · SyncFlow.java 65-72행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L65-L72)
 
 **직접 확인** 다시 연결을 끊고 라떼 중지, 라떼 판매, 다시 연결 순으로 누르세요. 직전 반영 금액과 비교하세요.
 
@@ -116,7 +116,7 @@ ACK는 수신 측의 처리 확인 응답입니다. 본사가 판매를 저장�
 
 단말은 품목별 버전이 더 클 때만 가격과 판매 상태를 덮어씁니다. 도착 순서가 변경 순서와 달라도 오래된 응답으로 메뉴가 돌아가지 않습니다.
 
-[원문 · SyncFlow.java 79-83행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L79-L83)
+[원문 · SyncFlow.java 79-83행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L79-L83)
 
 **직접 확인** 개발자 모드에서 pos와 hq의 라떼 rev를 비교하세요. 라떼 재개 후 버전이 어떻게 바뀌는지 확인하세요.
 
@@ -134,7 +134,7 @@ ACK는 수신 측의 처리 확인 응답입니다. 본사가 판매를 저장�
 
 로컬 API는 두 품목의 버전 합계를 메뉴 버전으로 사용합니다. 수신한 번호가 현재 합계와 맞고 저장한 번호보다 작지 않아야 매장 확인값을 갱신합니다.
 
-[원문 · SyncFlow.java 100-113행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SyncFlow/src/main/java/flow/SyncFlow.java#L100-L113)
+[원문 · SyncFlow.java 100-113행](https://github.com/Ryucho7/syncflow/blob/669e14abb042a8ee60904a7fc032e4c7739743cb/src/main/java/flow/SyncFlow.java#L100-L113)
 
 **직접 확인** 두 품목의 rev가 각각 3과 5일 때 받을 번호를 계산하세요. 그 사이 하나가 6으로 바뀐 뒤 예전 번호로 확인하면 어떻게 될까요?
 

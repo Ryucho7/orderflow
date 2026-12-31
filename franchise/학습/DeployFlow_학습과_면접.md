@@ -44,7 +44,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 일부 경로에만 새 버전을 먼저 적용하는 방식을 카나리 배포라고 합니다. 여기서는 20개 중 5개를 후보로 바꾸며 이미 시험 중이면 새 배포를 거절합니다.
 
-[원문 · DeployFlow.java 47-51행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L47-L51)
+[원문 · DeployFlow.java 47-51행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L47-L51)
 
 **직접 확인** 25% 배포를 한 번 누르세요. 전체 전환을 누르기 전에 기존·후보의 수와 비율을 더해 보세요.
 
@@ -62,7 +62,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 슬롯 번호가 share 이하일 때 후보 버전을 선택합니다. 같은 설정에서 같은 슬롯은 같은 버전으로 향합니다. 1부터 20까지의 범위를 벗어난 입력은 거절합니다.
 
-[원문 · DeployFlow.java 31-37행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L31-L37)
+[원문 · DeployFlow.java 31-37행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L31-L37)
 
 **직접 확인** 25% 상태에서 20개 경로 확인을 누르세요. 개발자 모드의 응답에서 5번과 6번의 색상을 확인하세요.
 
@@ -80,7 +80,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 로컬의 상태 확인은 HTTP 호출 결과의 본문이 기대한 색과 일치하는지 검사합니다. 예외가 발생하면 실패로 간주합니다. 잘못된 대상으로 연결돼도 성공 상태 코드만으로 넘어가지 않습니다.
 
-[원문 · DeployFlow.java 22-28행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L22-L28)
+[원문 · DeployFlow.java 22-28행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L22-L28)
 
 **직접 확인** green으로 요청했는데 blue라는 본문이 온 경우, 503인 경우, green이 정상 반환된 경우를 각각 분류하세요.
 
@@ -98,7 +98,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 전체 전환 전에 후보 슬롯을 한 번 더 검사합니다. 모두 정상인 상태에서 promote를 요청하면 현재 기본 버전을 previous에 저장하고 후보가 새 기본 버전이 됩니다.
 
-[원문 · DeployFlow.java 59-70행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L59-L70)
+[원문 · DeployFlow.java 59-70행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L59-L70)
 
 **직접 확인** 후보 경로 5개가 정상인 상태에서 전체 전환을 누르세요. 다시 20개 경로 확인을 실행하세요.
 
@@ -116,7 +116,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 카나리 도중에는 후보 비중을 0으로 낮춥니다. 이미 전체 전환한 뒤라면 previous가 현재 버전과 다른지, 실제로 응답할 수 있는지 확인하고 이전 색상으로 되돌립니다.
 
-[원문 · DeployFlow.java 52-58행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L52-L58)
+[원문 · DeployFlow.java 52-58행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L52-L58)
 
 **직접 확인** 전체 전환 뒤 수동 복귀를 누르세요. 이어서 25% 배포를 누르고 전체 전환 없이 수동 복귀를 다시 실행하세요.
 
@@ -152,7 +152,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 자동 복귀는 후보에 문제가 생겼다는 사실만으로 끝나지 않습니다. 복귀 대상인 기존 버전도 정상 응답하는지 확인합니다. 양쪽 모두 실패하면 예외로 중단합니다.
 
-[원문 · DeployFlow.java 64-68행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L64-L68)
+[원문 · DeployFlow.java 64-68행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L64-L68)
 
 **직접 확인** 후보 3개가 실패하고 기존 버전 검사도 실패하는 상황을 원문으로 따라가세요. 공개 화면에서는 이 두 번째 장애를 주입할 수 없습니다.
 
@@ -170,7 +170,7 @@ blue와 green은 배포 버전을 구별하는 이름입니다. live는 현재 �
 
 배포 상태를 수정하고 바로 이어 감사 기록을 저장합니다. 로컬은 두 쓰기를 하나의 트랜잭션으로 처리하고 공개판은 계산된 장부 전체를 버전 조건에 맞춰 저장합니다.
 
-[원문 · DeployFlow.java 73-76행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/DeployFlow/src/main/java/flow/DeployFlow.java#L73-L76)
+[원문 · DeployFlow.java 73-76행](https://github.com/Ryucho7/deployflow/blob/c7498780fda89ad8c02144cddc342a6be3539a82/src/main/java/flow/DeployFlow.java#L73-L76)
 
 **직접 확인** 가장 최근 전환의 이벤트와 현재 기본 색상을 대조하세요. 감사 기록 INSERT만 실패하면 로컬 DB에 어떤 결과가 남을지 설명하세요.
 

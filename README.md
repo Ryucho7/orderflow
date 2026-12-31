@@ -1,6 +1,8 @@
 # OrderFlow
 
-[Flow City 가맹점 운영실](https://ryucho7.github.io/flow-city/) · [다섯 프로젝트의 소스와 검증 결과](franchise/README.md)
+[Flow City 가맹점 운영실](https://ryucho7.github.io/flow-city/) · [본사 통합과 검증 결과](franchise/README.md)
+
+독립 저장소 5개 · [SyncFlow](https://github.com/Ryucho7/syncflow) · [StockFlow](https://github.com/Ryucho7/stockflow) · [TrafficFlow](https://github.com/Ryucho7/trafficflow) · [SearchFlow](https://github.com/Ryucho7/searchflow) · [DeployFlow](https://github.com/Ryucho7/deployflow)
 
 **POS가 주문을 받았는데 응답만 사라졌다면, 같은 주문을 다시 보내도 될까?**
 

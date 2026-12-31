@@ -26,7 +26,7 @@
 
 Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습니다. 기존 신청이면 즉시 원래 번호를 돌려줘서 새 순번과 신규 진입 한도를 소모하지 않습니다.
 
-[원문 · TrafficFlow.java 19-25행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L19-L25)
+[원문 · TrafficFlow.java 19-25행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L19-L25)
 
 **직접 확인** 직전의 내 쿠폰 신청을 두 번 더 누르고 접수 인원과 내 순번을 대조하세요.
 
@@ -44,7 +44,7 @@ Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습�
 
 새 순번은 현재 행사에 저장된 고유 참여자 수에 1을 더해 만듭니다. 순번을 기록하고 상위 1,000명만 발급 대기 목록 뒤에 붙입니다.
 
-[원문 · TrafficFlow.java 25-30행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L25-L30)
+[원문 · TrafficFlow.java 25-30행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L25-L30)
 
 **직접 확인** 999명까지 참여했다고 가정하세요. A, B, A의 재시도 순으로 스크립트가 실행될 때 순번과 발급 대상을 적으세요.
 
@@ -62,7 +62,7 @@ Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습�
 
 행사별 카운터의 첫 증가 때 1초 만료를 설정하고 3,000을 넘으면 신규 진입을 제한합니다. 누적 10만 명을 넘는 경우도 별도 코드로 거절합니다.
 
-[원문 · TrafficFlow.java 23-29행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L23-L29)
+[원문 · TrafficFlow.java 23-29행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L23-L29)
 
 **직접 확인** 코드에서 -1과 -2의 반환 조건을 찾아보세요. 잠시 기다리면 달라질 수 있는 조건을 구분하세요.
 
@@ -80,7 +80,7 @@ Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습�
 
 로컬은 양수 순번을 받은 뒤 1,000을 넘으면 마감으로 표시합니다. 신청 수가 더 늘어도 발급 가능한 쿠폰은 1,000장으로 고정됩니다.
 
-[원문 · TrafficFlow.java 63-66행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L63-L66)
+[원문 · TrafficFlow.java 63-66행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L63-L66)
 
 **직접 확인** 새 행사 시작을 누르고 가상 50명 참여를 응답을 확인하며 20회 진행하세요. 이후 내 쿠폰을 신청하세요.
 
@@ -98,7 +98,7 @@ Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습�
 
 발행기는 대기 목록의 맨 앞에서 최대 100개를 읽습니다. Kafka 전송 확인이 돌아온 다음에만 읽은 길이만큼 Redis 목록 앞부분을 잘라냅니다.
 
-[원문 · TrafficFlow.java 69-76행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L69-L76)
+[원문 · TrafficFlow.java 69-76행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L69-L76)
 
 **직접 확인** 250건이 대기 중이라고 가정하세요. 첫 묶음 전송이 성공하고 다음 묶음에서 확인을 받지 못하면 몇 건이 목록에 남을까요?
 
@@ -134,7 +134,7 @@ Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습�
 
 발급 대기는 발급 대상 수에서 DB 확정 건수를 뺀 값입니다. Redis 대기 목록 길이와 다르므로 발행 이후 소비가 지연돼도 대기 건수가 남습니다.
 
-[원문 · TrafficFlow.java 89-94행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L89-L94)
+[원문 · TrafficFlow.java 89-94행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L89-L94)
 
 **직접 확인** 접수가 1,300명이고 DB 발급이 970장일 때 발급 대기와 마감 후 신청을 각각 계산하세요.
 
@@ -152,7 +152,7 @@ Redis는 행사와 참여자를 합친 키에서 이전 순번을 먼저 찾습�
 
 로컬에서는 기존 행사 발급 대상 수와 DB 발급 수가 같아야 새 행사를 시작합니다. 교체 시점에 현재 행사 ID를 다시 비교하고 이미 사용한 교체 키도 기억합니다.
 
-[원문 · TrafficFlow.java 48-58행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/TrafficFlow/src/main/java/flow/TrafficFlow.java#L48-L58)
+[원문 · TrafficFlow.java 48-58행](https://github.com/Ryucho7/trafficflow/blob/576dcfb15bb223117fdcf026e1495c7a3636222c/src/main/java/flow/TrafficFlow.java#L48-L58)
 
 **직접 확인** 현재 행사 번호 앞부분을 적고 새 행사 시작을 누르세요. 이전 행사에 대한 늦은 요청을 연동 검증 코드와 대조하세요.
 

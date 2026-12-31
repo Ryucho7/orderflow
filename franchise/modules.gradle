@@ -1,0 +1,19 @@
+// 일반 clone도 기존 Gradle 명령으로 실행한다. 빈 경로만 Git이 기록한 커밋으로 채운다.
+// 이미 체크아웃한 소스, 브랜치 및 사용자가 수정한 작업 트리는 갱신하지 않는다.
+def home = settingsDir.name == 'public' ? settingsDir.parentFile : settingsDir
+def modules = ['SyncFlow','StockFlow','TrafficFlow','SearchFlow','DeployFlow']
+def missing = modules.findAll { n ->
+    def dir = new File(home,n)
+    !dir.exists() || (dir.directory && dir.list()?.length == 0)
+}
+if (missing && new File(home.parentFile,'.git').exists()) {
+    def status = providers.exec {
+        workingDir home.parentFile
+        commandLine(['git','submodule','update','--init','--'] + missing.collect { 'franchise/' + it })
+    }
+    status.result.get().assertNormalExitValue()
+}
+modules.each { n ->
+    if (!new File(home,n+'/build.gradle').file)
+        throw new GradleException(n+' 소스가 필요합니다. git clone --recurse-submodules 또는 git submodule update --init을 사용하세요.')
+}

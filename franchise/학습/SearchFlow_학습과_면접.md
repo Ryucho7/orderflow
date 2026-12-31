@@ -62,7 +62,7 @@
 
 로컬 검색은 active 조건을 먼저 요구하고 상품명 부분 일치, 초성 부분 일치, 오타 허용 조건 중 최소 하나를 충족시킵니다. 이때 검색 엔진의 결과는 최종 후보입니다.
 
-[원문 · SearchFlow.java 67-72행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SearchFlow/src/main/java/flow/SearchFlow.java#L67-L72)
+[원문 · SearchFlow.java 67-72행](https://github.com/Ryucho7/searchflow/blob/6654166e0a86e22da83e12769d286ea47f185114/src/main/java/flow/SearchFlow.java#L67-L72)
 
 **직접 확인** 매장 동기화에서 라떼 중지를 누른 뒤 상품 검색에서 라떼를 입력하세요. 확인 후 라떼를 다시 판매 가능하게 바꾸세요.
 
@@ -98,7 +98,7 @@
 
 발행기는 applied가 거짓인 작업을 번호순으로 최대 32개 읽어 Kafka에 보냅니다. 전송 확인을 받은 뒤 published를 참으로 바꾸지만 소비가 끝나기 전에는 다시 선택될 수 있습니다.
 
-[원문 · SearchFlow.java 43-50행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SearchFlow/src/main/java/flow/SearchFlow.java#L43-L50)
+[원문 · SearchFlow.java 43-50행](https://github.com/Ryucho7/searchflow/blob/6654166e0a86e22da83e12769d286ea47f185114/src/main/java/flow/SearchFlow.java#L43-L50)
 
 **직접 확인** published가 참이고 applied가 거짓인 행을 발견했습니다. 다음 발행 주기에 다시 선택될지 WHERE 조건으로 판정하세요.
 
@@ -116,7 +116,7 @@
 
 소비자는 이벤트에 있던 옛 가격을 그대로 쓰지 않습니다. 변경 행과 현재 상품을 조인해 최신 값을 읽고 같은 상품 ID로 색인한 뒤 적용 여부를 기록합니다.
 
-[원문 · SearchFlow.java 54-62행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SearchFlow/src/main/java/flow/SearchFlow.java#L54-L62)
+[원문 · SearchFlow.java 54-62행](https://github.com/Ryucho7/searchflow/blob/6654166e0a86e22da83e12769d286ea47f185114/src/main/java/flow/SearchFlow.java#L54-L62)
 
 **직접 확인** 가격이 4,000원에서 4,500원으로 바뀌고 다시 4,000원이 됐습니다. 두 번째 변경을 먼저 처리한 뒤 첫 변경이 도착하면 어떤 버전을 읽을까요?
 
@@ -134,7 +134,7 @@ applied가 거짓이라 다시 전송될 수 있습니다. 같은 문서 ID와 �
 
 색인에서 받은 각 후보를 원본 DB에서 ID, 활성 여부, 버전으로 다시 확인합니다. 버전이 맞지 않는 상품은 잠시 검색되지 않을 수 있습니다.
 
-[원문 · SearchFlow.java 73-77행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SearchFlow/src/main/java/flow/SearchFlow.java#L73-L77)
+[원문 · SearchFlow.java 73-77행](https://github.com/Ryucho7/searchflow/blob/6654166e0a86e22da83e12769d286ea47f185114/src/main/java/flow/SearchFlow.java#L73-L77)
 
 **직접 확인** 원본에서 5번 상품의 버전이 9인데 검색 결과의 버전은 8이라고 가정하세요. 조회 SQL의 어떤 조건이 실패할까요?
 
@@ -152,7 +152,7 @@ applied가 거짓이라 다시 전송될 수 있습니다. 같은 문서 ID와 �
 
 로컬 앱은 처음 검색 색인을 확인할 때 존재하지 않으면 새로 만들고 처리 대기 중인 상품을 제외해 재색인 작업을 등록합니다. 확인이 끝나면 ready 값을 기억합니다.
 
-[원문 · SearchFlow.java 30-39행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SearchFlow/src/main/java/flow/SearchFlow.java#L30-L39)
+[원문 · SearchFlow.java 30-39행](https://github.com/Ryucho7/searchflow/blob/6654166e0a86e22da83e12769d286ea47f185114/src/main/java/flow/SearchFlow.java#L30-L39)
 
 **직접 확인** 코드에서 ready가 참이면 실행되지 않는 줄을 보세요. 앱이 이미 시작한 뒤 색인을 삭제했다는 가정으로 복구 순서를 적으세요.
 
@@ -170,7 +170,7 @@ applied가 거짓이라 다시 전송될 수 있습니다. 같은 문서 ID와 �
 
 로컬은 Redis 정렬 집합에 확정 검색어와 첫 결과의 분류 점수를 누적합니다. 사용자 분류는 검색 확정 때 7일로 만료 시간을 갱신합니다. 공개판은 탭별 메뉴 선택 기록으로 계산합니다.
 
-[원문 · SearchFlow.java 78-88행](https://github.com/Ryucho7/orderflow/blob/14d7c115e2ff5cbbb7ff4e303e5a9ae761eea99e/franchise/SearchFlow/src/main/java/flow/SearchFlow.java#L78-L88)
+[원문 · SearchFlow.java 78-88행](https://github.com/Ryucho7/searchflow/blob/6654166e0a86e22da83e12769d286ea47f185114/src/main/java/flow/SearchFlow.java#L78-L88)
 
 **직접 확인** 새 체험에서 치즈 케이크를 검색 버튼으로 확정하고 추천 목록을 보세요. 이제 일치 상품이 없는 문자열을 입력해 보세요.
 

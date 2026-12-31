@@ -1,0 +1,15 @@
+[submodule "franchise/SyncFlow"]
+	path = franchise/SyncFlow
+	url = https://github.com/Ryucho7/syncflow.git
+[submodule "franchise/StockFlow"]
+	path = franchise/StockFlow
+	url = https://github.com/Ryucho7/stockflow.git
+[submodule "franchise/TrafficFlow"]
+	path = franchise/TrafficFlow
+	url = https://github.com/Ryucho7/trafficflow.git
+[submodule "franchise/SearchFlow"]
+	path = franchise/SearchFlow
+	url = https://github.com/Ryucho7/searchflow.git
+[submodule "franchise/DeployFlow"]
+	path = franchise/DeployFlow
+	url = https://github.com/Ryucho7/deployflow.git

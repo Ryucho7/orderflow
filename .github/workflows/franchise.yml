@@ -1,0 +1,28 @@
+# 다섯 독립 모듈의 고정 버전으로 본사와 공개판, 학습 자료를 함께 검증한다.
+name: Verify Flow City
+on:
+  push:
+    branches: [main]
+    paths: ['.gitmodules', 'franchise/**', '.github/workflows/franchise.yml']
+  pull_request:
+    paths: ['.gitmodules', 'franchise/**', '.github/workflows/franchise.yml']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          # 공통 검증 기록과 학습 코드의 고정 커밋을 읽는다.
+          fetch-depth: 0
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: ./gradlew --no-daemon -p franchise test :HQ:bootJar
+      - run: ./gradlew --no-daemon -p franchise/public lambda
+      - run: node franchise/학습/build.cjs "$RUNNER_TEMP/site"

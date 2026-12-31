@@ -31,7 +31,11 @@ const keys=['sync','stock','traffic','search','deploy'];
    assert.equal(await p.locator('.unit').count(),12);
    assert.equal(await p.locator('.qa').count(),24);
    assert.equal(await p.locator('pre code').count(),12);
-   assert.equal(await p.locator('figure a[href*="/blob/14d7c115"]').count(),12);
+   const refs=await p.locator('figure a').evaluateAll(links=>links.map(a=>a.href));
+   assert.equal(refs.length,12);
+   assert.ok(refs.every(u=>/^https:\/\/github.com\/Ryucho7\/(sync|stock|search|deploy|traffic|order)flow\/blob\/[a-f0-9]{40}\//.test(u)));
+   assert.ok(refs.some(u=>u.includes('/'+key+'flow/blob/')));
+   await p.locator('.reader .links a[href="https://github.com/Ryucho7/'+key+'flow"]').first().waitFor();
    await p.locator('#s1 .task summary').click();
    await p.locator('#s1 .qa summary').first().click();
    await p.locator('#s1 [data-done]').check();
@@ -69,6 +73,7 @@ const keys=['sync','stock','traffic','search','deploy'];
   await check();await shot('ops');
   for(const key of keys){
    await p.locator('nav a[href="#'+key+'"]').click();
+   await p.locator('#projectSource[href="https://github.com/Ryucho7/'+key+'flow"]').waitFor();
    await p.locator('#learnGuide[href="'+key+'/guide.html"]').waitFor();
    assert.equal(await p.locator('#learnInterview').getAttribute('href'),'interview.html?project='+key);
   }
