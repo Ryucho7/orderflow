@@ -21,7 +21,12 @@ set -a
 set +a
 cp schema.sql work/schema.sql
 echo 'FLOW containers'
-/usr/local/bin/compose -p stream -f compose.yaml up -d --pull missing
+/usr/local/bin/compose -p stream -f compose.yaml up -d --pull missing broker db temporal
+# 독립 프로세스로 운영하여 PayFlow 오류가 기존 주문 분석에 전파되지 않게 한다.
+(
+  /usr/local/bin/compose -p stream -f compose.yaml up -d --no-deps --pull missing mutex || echo 'FLOW Redis unavailable'
+  bash pay.sh
+) &
 echo 'FLOW JVM'
 (
   cd work

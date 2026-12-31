@@ -88,13 +88,13 @@ def build(name):
     target=OUT/('release-'+str(time.time_ns()))
     target.mkdir()
     subprocess.run(['javac','--release','21','-proc:none','-encoding','UTF-8','-cp',str(LIB/'*'),
-                    '-d',str(target),str(runtime/'StreamLab.java')],check=True)
+                    '-d',str(target),str(runtime/'StreamLab.java'),str(runtime/'PayPipe.java')],check=True)
     digest=hashlib.sha256((OUT/'libs.zip').read_bytes()).hexdigest()
     check(client('s3').head_object(Bucket=name,Key='libs.zip')['Metadata']['sha256']==digest)
     with zipfile.ZipFile(OUT/'runtime.zip','w',compression=zipfile.ZIP_DEFLATED) as out:
         for path in target.rglob('*.class'):
             out.write(path,'classes/'+path.relative_to(target).as_posix())
-        for f in ['schema.sql','compose.yaml','agent.py']:
+        for f in ['schema.sql','compose.yaml','agent.py','pay.sql','pay.sh','pay_agent.py']:
             out.writestr(f,(runtime/f).read_text(encoding='utf8'))
         out.writestr('libs.sha256',digest+'  libs.zip\n')
     (OUT/'boot.sh').write_bytes((runtime/'boot.sh').read_text(encoding='utf8').encode())
@@ -106,9 +106,7 @@ def install(name):
     """최초 설치도 한 회 예산을 확보한다. 전용 호스트가 이미 있으면 새로 만들지 않는다."""
     import stream
     from power import item
-    if locate():
-        print('기존 호스트 유지. 다음 부팅에 갱신')
-        return
+    existing=locate()
     info=table()
     db,ec,iam=client('dynamodb'),client('ec2'),client('iam')
     role(NAME,'ec2',[
@@ -116,7 +114,10 @@ def install(name):
         dict(Effect='Allow',Action='dynamodb:BatchGetItem',Resource=info['TableArn'],
              Condition={'ForAllValues:StringLike':{'dynamodb:LeadingKeys':['flow:lease','flow:batch:*']}}),
         dict(Effect='Allow',Action='dynamodb:PutItem',Resource=info['TableArn'],
-             Condition={'ForAllValues:StringEquals':{'dynamodb:LeadingKeys':['flow:sample']}})])
+             Condition={'ForAllValues:StringEquals':{'dynamodb:LeadingKeys':['flow:sample','flow:pay:stats']}})])
+    if existing:
+        print('기존 호스트 유지. 다음 부팅에 갱신')
+        return
     try:
         profile=iam.get_instance_profile(InstanceProfileName=NAME)['InstanceProfile']
         check(TAG in profile['Tags'])

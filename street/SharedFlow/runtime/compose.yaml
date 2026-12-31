@@ -1,5 +1,10 @@
 # 호스트 내부에서만 Kafka·Temporal·분석 DB에 접근한다. 볼륨은 재부팅해도 남는다.
 services:
+  # 분산 락 실험 전용. 외부 포트와 영속 데이터를 사용하지 않는다.
+  mutex:
+    image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    ports: ["127.0.0.1:16379:6379"]
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 16mb]
   broker:
     image: apache/kafka@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed
     ports: ["127.0.0.1:19092:9092"]
