@@ -28,3 +28,18 @@
 [submodule "platform/DataFlow"]
 	path = platform/DataFlow
 	url = https://github.com/Ryucho7/dataflow.git
+[submodule "delivery-lab/DispatchFlow"]
+	path = delivery-lab/DispatchFlow
+	url = https://github.com/Ryucho7/dispatchflow.git
+[submodule "delivery-lab/KitchenFlow"]
+	path = delivery-lab/KitchenFlow
+	url = https://github.com/Ryucho7/kitchenflow.git
+[submodule "delivery-lab/FraudFlow"]
+	path = delivery-lab/FraudFlow
+	url = https://github.com/Ryucho7/fraudflow.git
+[submodule "delivery-lab/RecommendFlow"]
+	path = delivery-lab/RecommendFlow
+	url = https://github.com/Ryucho7/recommendflow.git
+[submodule "delivery-lab/IdentityFlow"]
+	path = delivery-lab/IdentityFlow
+	url = https://github.com/Ryucho7/identityflow.git

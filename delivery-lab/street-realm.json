@@ -1,0 +1,27 @@
+{
+  "realm": "street",
+  "enabled": true,
+  "registrationAllowed": true,
+  "rememberMe": false,
+  "sslRequired": "none",
+  "displayName": "상점가 회원 실습",
+  "webAuthnPolicyPasswordlessRpEntityName": "Street",
+  "webAuthnPolicyPasswordlessRpId": "localhost",
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+  "webAuthnPolicyPasswordlessRequireResidentKey": "Yes",
+  "clients": [
+    {
+      "clientId": "courier-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4450/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ]
+}

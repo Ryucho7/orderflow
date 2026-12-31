@@ -1,0 +1,61 @@
+# 실습망 밖에는 인증과 FastAPI만 루프백으로 공개한다. 컨테이너는 합성 데이터만 사용한다.
+name: ryucho7-courier-lab
+services:
+  accounts:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev","--import-realm","--hostname=http://localhost:4451"]
+    ports: ["127.0.0.1:4451:8080"]
+    volumes: ["./street-realm.json:/opt/keycloak/data/import/street-realm.json:ro"]
+    environment:
+      JAVA_OPTS_APPEND: "-XX:ActiveProcessorCount=2 -Xmx480m"
+      KC_LOG_LEVEL: warn
+  roads:
+    image: postgis/postgis:17-3.5
+    environment: {POSTGRES_PASSWORD: "${LAB_PASS:?}"}
+  vectors:
+    image: pgvector/pgvector:pg17
+    environment: {POSTGRES_PASSWORD: "${LAB_PASS:?}"}
+  positions:
+    image: redis:7-alpine
+  api:
+    build: ./image
+    image: ryucho7-delivery-lab:1
+    ports: ["127.0.0.1:4450:8000"]
+    environment:
+      LAB_PASS: ${LAB_PASS:?}
+      SESSION_KEY: ${SESSION_KEY:?}
+    volumes:
+      - ./lab.py:/lab/lab.py:ro
+      - ./runner.py:/lab/runner.py:ro
+      - ./integration.py:/lab/integration.py:ro
+      - ${DELIVERY_PROJECTS:-.}/IdentityFlow/src:/identity:ro
+      - ${DELIVERY_PROJECTS:-.}/RecommendFlow/src:/recommend:ro
+      - ${DELIVERY_PROJECTS:-.}/FraudFlow/src:/fraud:ro
+      - ${DELIVERY_PROJECTS:-.}/KitchenFlow/src:/kitchen:ro
+      - ${DELIVERY_PROJECTS:-.}/DispatchFlow/src:/dispatch:ro
+  broker:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xmx320m -Xms128m"
+  topics:
+    image: apache/kafka:3.9.1
+    depends_on: [broker]
+    entrypoint: ["/bin/sh","-ec"]
+    command: ["for topic in orders decisions; do /opt/kafka/bin/kafka-topics.sh --bootstrap-server broker:9092 --create --if-not-exists --topic $$topic --partitions 1 --replication-factor 1; done"]
+  risk:
+    depends_on:
+      topics: {condition: service_completed_successfully}
+    image: eclipse-temurin:21-jre-jammy
+    volumes: ["${DC_OUT:?}/FraudFlow/install/FraudFlow/lib:/app:ro"]
+    command: ["java","-XX:ActiveProcessorCount=2","-Xmx230m","-cp","/app/*","flow.RiskWorker"]
