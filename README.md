@@ -1,64 +1,12 @@
 # OrderFlow
 
-[3D 스마트 대형마트](https://ryucho7.github.io/?retail=live) · [장보기 예제](https://ryucho7.github.io/retail/) · [학습 60단계](https://ryucho7.github.io/retail/guide.html) · [면접 문답 120개](https://ryucho7.github.io/retail/guide.html?view=qa)
-
-[마트 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/retail)에서 상품을 담아 행사 가격을 비교하고 결제와 부분 반품을 실습합니다. 금융센터 잔액, 스마트시티 주차 혜택, 공장 검사, 산업단지 입고와 본사 매대 수량을 같은 브라우저 장부에서 확인할 수 있습니다.
-
-[3D 스마트 금융센터](https://ryucho7.github.io/?finance=live) · [금융 실습](https://ryucho7.github.io/finance/) · [학습 60단계](https://ryucho7.github.io/finance/guide.html) · [면접 문답 120개](https://ryucho7.github.io/finance/guide.html?view=qa)
-
-[금융센터 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/finance)에서 가상 입출금과 송금, 지갑 결제, 정산 대사, 위험 심사를 체험합니다. 카페와 식당의 주문, 주차·충전 요금, 모의 예매 및 입고·공장 비용을 별도 금융 장부로 읽습니다. 금융 실습의 환불은 원본 매장과 예매를 변경하지 않습니다.
-
-[3D 스마트시티](https://ryucho7.github.io/?city=live) · [도시 실습](https://ryucho7.github.io/smart-city/) · [학습 60단계](https://ryucho7.github.io/smart-city/guide.html) · [면접 문답 120개](https://ryucho7.github.io/smart-city/guide.html?view=qa)
-
-[스마트시티 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/smart-city)에서 매장 주문을 주차 할인에 반영하고 충전, 공연장 입장과 귀가를 체험합니다. 같은 브라우저의 본사에서 현황을 보고, 공연 전후의 발주 수요와 버스 증차 효과를 비교할 수 있습니다.
-
-[3D 스마트팩토리](https://ryucho7.github.io/?factory=live) · [생산 실습](https://ryucho7.github.io/smart-factory/) · [학습 60단계](https://ryucho7.github.io/smart-factory/guide.html) · [면접 문답 120개](https://ryucho7.github.io/smart-factory/guide.html?view=qa)
-
-[스마트팩토리 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/smart-factory)에서는 생산 지시, 설비 고장과 정비, 불량 격리, 에너지 비용을 확인합니다. 검사에 합격한 생산분은 산업단지에서 검수한 뒤 배송하며, 같은 브라우저에서 입고를 확인하면 본사의 재고가 갱신됩니다.
-
-[3D 산업단지 입장](https://ryucho7.github.io/?industry=live) · [예제 실습](https://ryucho7.github.io/industry/) · [학습 60단계](https://ryucho7.github.io/industry/guide.html) · [면접 문답 120개](https://ryucho7.github.io/industry/guide.html?view=qa)
-
-[수요 예측부터 입고와 LOT 추적까지](https://github.com/Ryucho7/orderflow/tree/main/industry) 체험할 수 있습니다. 직접 확인한 원두와 파스타면 입고는 같은 브라우저의 해당 장부에서만 본사 재고에 더해집니다.
-
-[3D 배달센터 입장](https://ryucho7.github.io/?delivery=live) · [예제 실습](https://ryucho7.github.io/delivery-lab/) · [학습 60단계](https://ryucho7.github.io/delivery-lab/guide.html) · [면접 문답 120개](https://ryucho7.github.io/delivery-lab/guide.html?view=qa)
-
-[IdentityFlow](https://github.com/Ryucho7/identityflow) · [RecommendFlow](https://github.com/Ryucho7/recommendflow) · [FraudFlow](https://github.com/Ryucho7/fraudflow) · [KitchenFlow](https://github.com/Ryucho7/kitchenflow) · [DispatchFlow](https://github.com/Ryucho7/dispatchflow)
-
-[배달센터 통합 소스와 실행 절차](delivery-lab/README.md)
-
-[IT 데이터센터 입장](https://ryucho7.github.io/?dc=live) · [통합 실습과 검증](platform/README.md) · [60단계 학습](https://ryucho7.github.io/data-center/guide.html) · [면접 문답 120개](https://ryucho7.github.io/data-center/guide.html?view=qa)
-
-데이터센터 독립 저장소 5개 · [GatewayFlow](https://github.com/Ryucho7/gatewayflow) · [EventFlow](https://github.com/Ryucho7/eventflow) · [NotifyFlow](https://github.com/Ryucho7/notifyflow) · [DataFlow](https://github.com/Ryucho7/dataflow) · [ObserveFlow](https://github.com/Ryucho7/observeflow)
-
-[Flow City 가맹점 운영실](https://ryucho7.github.io/flow-city/) · [본사 통합과 검증 결과](franchise/README.md)
-
-독립 저장소 5개 · [SyncFlow](https://github.com/Ryucho7/syncflow) · [StockFlow](https://github.com/Ryucho7/stockflow) · [TrafficFlow](https://github.com/Ryucho7/trafficflow) · [SearchFlow](https://github.com/Ryucho7/searchflow) · [DeployFlow](https://github.com/Ryucho7/deployflow)
-
 **POS가 주문을 받았는데 응답만 사라졌다면, 같은 주문을 다시 보내도 될까?**
 
 카페의 주문 생성부터 모의 승인, POS 접수, 매장별 매출 집계까지 구현한 개인 백엔드 프로젝트입니다. 커피 두 잔을 주문하고 첫 응답을 유실시키면 서버는 두 번 전송하지만 모의 POS에는 주문 한 건만 남습니다.
 
 **[주문 재전송 체험하기](https://ryucho7.github.io/orderflow/#order)** · [정산 보류 내역 조회](https://ryucho7.github.io/orderflow/#sales) · [SettlementFlow 소스](https://github.com/Ryucho7/settlementflow)
 
-[커피 두 잔을 주문](https://ryucho7.github.io/orderflow/#order)한 다음 같은 화면에서 **내 정산**을 누르세요. 수수료 3%를 뺀 6,790원을 마감하고 한 잔을 환불하면 재정산에서 차액 −3,395원을 확인할 수 있습니다. 방문별 30분 장부와 1월 마감본은 분리했습니다. [연동 소스](https://github.com/Ryucho7/settlementflow/tree/main/src/main/java/io/github/ryucho7/settlement)
-
-첫 응답이 사라진 뒤 같은 주문을 다시 보내 보세요. 전송 횟수와 POS에 저장된 건수를 비교할 수 있습니다. 공개 체험은 서버의 별도 장부에 임시 주문을 기록합니다. 30분 후 만료되며 실주문·결제는 없습니다. 로컬 HTML은 오프라인 예시입니다.
-
-[포트폴리오](docs/OrderFlow_백엔드_포트폴리오.html) · [소스로 보는 면접 문답 27개](docs/OrderFlow_면접_질문과_답변.html) · [학습 목차](docs/주문으로_배우는_백엔드/학습_시작.html) · [실행과 API 가이드](docs/실행과_API_가이드.md)
-
-> HTML은 저장소를 내려받은 뒤 브라우저로 여세요. 본문과 코드 발췌는 오프라인에서도 읽을 수 있습니다. 행 번호 링크는 이 저장소의 소스로 연결됩니다.
-
-[기술 블로그에서 읽기](https://ryucho7.github.io/blog/)
-
-## [운영에서 배운 백엔드 · 기술 글 8편](docs/운영에서_배운_백엔드/운영에서_배운_백엔드_목차.md)
-
-[5시간을 기다린 배포가 28초 만에 끝났다](docs/운영에서_배운_백엔드/09_GitHub_Actions_배포가_5시간_대기한_이유.md)에서 GitHub Actions 대기 시간을 계산하고, 다른 사람이 배포한 최신 버전을 보호하는 복구 조건을 실험합니다.
-
-[서버 13대 순차 배포와 AWS 후보 전환](docs/운영에서_배운_백엔드/05_서버_순차_배포에서_Docker와_AWS_전환까지.md)에서는 Docker로 전환 중인 요청과 원복을 직접 확인합니다. [복원 성능 실험](docs/운영에서_배운_백엔드/03_복원_저장_시간과_페이지_생성_비용.md)에서는 저장 시간이 짧아졌는데도 페이지 조립을 포함한 전체 시간이 더 길어진 이유를 분석합니다.
-
-### 결제는 승인됐는데 매장에는 주문이 없다면?
-
-[승인 5초 전에 만료된 주문 권한을 추적한 기술 글](docs/결제는_승인됐는데_주문은_왜_없을까.md)에서 실제 장애의 순서를 OrderFlow에 옮겼습니다. 만료된 브라우저 요청은 401로 유지하면서, 서버가 같은 승인 기록을 대조해 전송 작업을 한 건만 만드는 과정을 보여줍니다. 동시 통지와 SQL 오류도 [테스트 전용 실험](src/test/java/io/github/ryucho7/orderflow/adapter/web/PaymentExpiryTest.java)에서 재현할 수 있습니다.
+[결제 승인과 주문 누락 사례](https://ryucho7.github.io/blog/approval/) · [전송 중복 방지 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java#L550-L562) · [포트폴리오](https://ryucho7.github.io/) · [실습과 학습 자료](#learning)
 
 ## 한 주문의 세 가지 상태
 
@@ -69,6 +17,15 @@
 | 같은 주문 ID로 재전송 | PAID | ACKED | 1건 |
 
 두 번째 행에서 서버가 아는 정보만으로는 미접수와 응답 유실을 구분할 수 없습니다. 수신 기록은 실험에서만 직접 관찰합니다. [모의 POS](src/main/java/io/github/ryucho7/orderflow/adapter/pos/SimulatedPos.java)는 주문 ID로 중복을 방지하고, [전송 워커](src/main/java/io/github/ryucho7/orderflow/delivery/application/DeliveryWorker.java)는 확인 응답을 받은 뒤 전달 상태를 갱신합니다. 마지막 대기 시간까지 5회 확인하지 못하면 자동 전송을 멈추고 검토 대상으로 남깁니다.
+
+<details>
+<summary>정산 체험 방법과 공개 장부의 범위</summary>
+
+[커피 두 잔을 주문](https://ryucho7.github.io/orderflow/#order)한 다음 같은 화면에서 **내 정산**을 누르세요. 수수료 3%를 뺀 6,790원을 마감하고 한 잔을 환불하면 재정산에서 차액 −3,395원을 확인할 수 있습니다. 방문별 30분 장부와 1월 마감본은 분리했습니다. [연동 소스](https://github.com/Ryucho7/settlementflow/tree/main/src/main/java/io/github/ryucho7/settlement)
+
+첫 응답이 사라진 뒤 같은 주문을 다시 보내 보세요. 전송 횟수와 POS에 저장된 건수를 비교할 수 있습니다. 공개 체험은 서버의 별도 장부에 임시 주문을 기록합니다. 30분 후 만료되며 실주문·결제는 없습니다. 로컬 HTML은 오프라인 예시입니다.
+
+</details>
 
 ## 서비스 구조
 
@@ -132,3 +89,62 @@ mvn -B -ntp -f ledger/pom.xml clean verify
 [demo/index.html](demo/index.html)을 브라우저에서 열어 주문과 정산 화면을 확인할 수 있습니다. [app.js](demo/app.js)는 전송과 조회를 처리하고 [sample.js](demo/sample.js)는 합성 데이터만 담습니다. 실제 고객 자료나 인증 정보는 추가하지 마세요.
 
 `main` 브랜치의 `demo/` 또는 [배포 설정](.github/workflows/pages.yml)을 수정해 푸시하면 GitHub Actions가 지정한 정적 파일 여덟 개를 Pages에 배포합니다. Spring Boot와 AWS 배포는 별도로 관리합니다.
+
+<a id="learning"></a>
+
+## 실습과 학습 자료
+
+[포트폴리오](docs/OrderFlow_백엔드_포트폴리오.html) · [소스로 보는 면접 문답 27개](docs/OrderFlow_면접_질문과_답변.html) · [학습 목차](docs/주문으로_배우는_백엔드/학습_시작.html) · [실행과 API 가이드](docs/실행과_API_가이드.md)
+
+> HTML은 저장소를 내려받은 뒤 브라우저로 여세요. 본문과 코드 발췌는 오프라인에서도 읽을 수 있습니다. 행 번호 링크는 이 저장소의 소스로 연결됩니다.
+
+[기술 블로그에서 읽기](https://ryucho7.github.io/blog/)
+
+## [운영에서 배운 백엔드 · 기술 글 8편](docs/운영에서_배운_백엔드/운영에서_배운_백엔드_목차.md)
+
+[5시간을 기다린 배포가 28초 만에 끝났다](docs/운영에서_배운_백엔드/09_GitHub_Actions_배포가_5시간_대기한_이유.md)에서 GitHub Actions 대기 시간을 계산하고, 다른 사람이 배포한 최신 버전을 보호하는 복구 조건을 실험합니다.
+
+[서버 13대 순차 배포와 AWS 후보 전환](docs/운영에서_배운_백엔드/05_서버_순차_배포에서_Docker와_AWS_전환까지.md)에서는 Docker로 전환 중인 요청과 원복을 직접 확인합니다. [복원 성능 실험](docs/운영에서_배운_백엔드/03_복원_저장_시간과_페이지_생성_비용.md)에서는 저장 시간이 짧아졌는데도 페이지 조립을 포함한 전체 시간이 더 길어진 이유를 분석합니다.
+
+### 결제는 승인됐는데 매장에는 주문이 없다면?
+
+[승인 5초 전에 만료된 주문 권한을 추적한 기술 글](docs/결제는_승인됐는데_주문은_왜_없을까.md)에서 실제 장애의 순서를 OrderFlow에 옮겼습니다. 만료된 브라우저 요청은 401로 유지하면서, 서버가 같은 승인 기록을 대조해 전송 작업을 한 건만 만드는 과정을 보여줍니다. 동시 통지와 SQL 오류도 [테스트 전용 실험](src/test/java/io/github/ryucho7/orderflow/adapter/web/PaymentExpiryTest.java)에서 재현할 수 있습니다.
+
+<details>
+<summary>업종별 3D 체험, 독립 저장소와 면접 문답</summary>
+
+[3D 스마트 대형마트](https://ryucho7.github.io/?retail=live) · [장보기 예제](https://ryucho7.github.io/retail/) · [학습 60단계](https://ryucho7.github.io/retail/guide.html) · [면접 문답 120개](https://ryucho7.github.io/retail/guide.html?view=qa)
+
+[마트 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/retail)에서 상품을 담아 행사 가격을 비교하고 결제와 부분 반품을 실습합니다. 금융센터 잔액, 스마트시티 주차 혜택, 공장 검사, 산업단지 입고와 본사 매대 수량을 같은 브라우저 장부에서 확인할 수 있습니다.
+
+[3D 스마트 금융센터](https://ryucho7.github.io/?finance=live) · [금융 실습](https://ryucho7.github.io/finance/) · [학습 60단계](https://ryucho7.github.io/finance/guide.html) · [면접 문답 120개](https://ryucho7.github.io/finance/guide.html?view=qa)
+
+[금융센터 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/finance)에서 가상 입출금과 송금, 지갑 결제, 정산 대사, 위험 심사를 체험합니다. 카페와 식당의 주문, 주차·충전 요금, 모의 예매 및 입고·공장 비용을 별도 금융 장부로 읽습니다. 금융 실습의 환불은 원본 매장과 예매를 변경하지 않습니다.
+
+[3D 스마트시티](https://ryucho7.github.io/?city=live) · [도시 실습](https://ryucho7.github.io/smart-city/) · [학습 60단계](https://ryucho7.github.io/smart-city/guide.html) · [면접 문답 120개](https://ryucho7.github.io/smart-city/guide.html?view=qa)
+
+[스마트시티 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/smart-city)에서 매장 주문을 주차 할인에 반영하고 충전, 공연장 입장과 귀가를 체험합니다. 같은 브라우저의 본사에서 현황을 보고, 공연 전후의 발주 수요와 버스 증차 효과를 비교할 수 있습니다.
+
+[3D 스마트팩토리](https://ryucho7.github.io/?factory=live) · [생산 실습](https://ryucho7.github.io/smart-factory/) · [학습 60단계](https://ryucho7.github.io/smart-factory/guide.html) · [면접 문답 120개](https://ryucho7.github.io/smart-factory/guide.html?view=qa)
+
+[스마트팩토리 구현과 실행](https://github.com/Ryucho7/orderflow/tree/main/smart-factory)에서는 생산 지시, 설비 고장과 정비, 불량 격리, 에너지 비용을 확인합니다. 검사에 합격한 생산분은 산업단지에서 검수한 뒤 배송하며, 같은 브라우저에서 입고를 확인하면 본사의 재고가 갱신됩니다.
+
+[3D 산업단지 입장](https://ryucho7.github.io/?industry=live) · [예제 실습](https://ryucho7.github.io/industry/) · [학습 60단계](https://ryucho7.github.io/industry/guide.html) · [면접 문답 120개](https://ryucho7.github.io/industry/guide.html?view=qa)
+
+[수요 예측부터 입고와 LOT 추적까지](https://github.com/Ryucho7/orderflow/tree/main/industry) 체험할 수 있습니다. 직접 확인한 원두와 파스타면 입고는 같은 브라우저의 해당 장부에서만 본사 재고에 더해집니다.
+
+[3D 배달센터 입장](https://ryucho7.github.io/?delivery=live) · [예제 실습](https://ryucho7.github.io/delivery-lab/) · [학습 60단계](https://ryucho7.github.io/delivery-lab/guide.html) · [면접 문답 120개](https://ryucho7.github.io/delivery-lab/guide.html?view=qa)
+
+[IdentityFlow](https://github.com/Ryucho7/identityflow) · [RecommendFlow](https://github.com/Ryucho7/recommendflow) · [FraudFlow](https://github.com/Ryucho7/fraudflow) · [KitchenFlow](https://github.com/Ryucho7/kitchenflow) · [DispatchFlow](https://github.com/Ryucho7/dispatchflow)
+
+[배달센터 통합 소스와 실행 절차](delivery-lab/README.md)
+
+[IT 데이터센터 입장](https://ryucho7.github.io/?dc=live) · [통합 실습과 검증](platform/README.md) · [60단계 학습](https://ryucho7.github.io/data-center/guide.html) · [면접 문답 120개](https://ryucho7.github.io/data-center/guide.html?view=qa)
+
+데이터센터 독립 저장소 5개 · [GatewayFlow](https://github.com/Ryucho7/gatewayflow) · [EventFlow](https://github.com/Ryucho7/eventflow) · [NotifyFlow](https://github.com/Ryucho7/notifyflow) · [DataFlow](https://github.com/Ryucho7/dataflow) · [ObserveFlow](https://github.com/Ryucho7/observeflow)
+
+[Flow City 가맹점 운영실](https://ryucho7.github.io/flow-city/) · [본사 통합과 검증 결과](franchise/README.md)
+
+독립 저장소 5개 · [SyncFlow](https://github.com/Ryucho7/syncflow) · [StockFlow](https://github.com/Ryucho7/stockflow) · [TrafficFlow](https://github.com/Ryucho7/trafficflow) · [SearchFlow](https://github.com/Ryucho7/searchflow) · [DeployFlow](https://github.com/Ryucho7/deployflow)
+
+</details>
