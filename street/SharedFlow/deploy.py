@@ -12,7 +12,7 @@ from infra import HERE, REGION, NAME, TAGS, account, client, check, role, table,
 def bundle():
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w') as out:
-        for name in ['edge.py','ledger.py','power.py','stream.py']:
+        for name in ['edge.py','ledger.py','power.py','stream.py','meter.py']:
             path=HERE/name
             check(path.is_file() and not path.is_symlink())
             body=path.read_text(encoding='utf8').encode()
@@ -21,7 +21,7 @@ def bundle():
     return data.getvalue()
 
 
-def gateway(api,socket):
+def gateway(api,socket,NAME=NAME):
     name=NAME+('-ws' if socket else '-http')
     kind='WEBSOCKET' if socket else 'HTTP'
     found=[v for page in api.get_paginator('get_apis').paginate() for v in page['Items'] if v['Name']==name]
@@ -33,9 +33,9 @@ def gateway(api,socket):
     return entry
 
 
-def publish(fn,data,arn,env):
+def publish(fn,data,arn,env,NAME=NAME,fleet=False):
     digest=base64.b64encode(hashlib.sha256(data).digest()).decode()
-    opts=dict(Runtime='python3.12',Handler='edge.handler',Timeout=12,MemorySize=384,Environment={'Variables':env},Role=arn)
+    opts=dict(Runtime='python3.12',Handler='fleet.handler' if fleet else 'edge.handler',Timeout=40 if fleet else 12,MemorySize=384,Environment={'Variables':env},Role=arn)
     changed=False
     try:
         existing=fn.get_function(FunctionName=NAME)
@@ -72,9 +72,11 @@ def publish(fn,data,arn,env):
     fn.get_waiter('function_active_v2').wait(FunctionName=NAME,Qualifier=version)
     probe=dict(requestContext=dict(routeKey='POST /square/v1'),headers={'origin':'https://ryucho7.github.io','content-type':'application/json'},
                body=json.dumps(dict(op='state',key='0'*64,monitor=True)))
+    if fleet:
+        probe.update(routeKey='POST /fleet/v1',body=json.dumps(dict(op='view')))
     result=fn.invoke(FunctionName=NAME,Qualifier=version,Payload=json.dumps(probe).encode())
     reply=json.load(result['Payload'])
-    check(reply.get('statusCode')==200 and 'machine' in json.loads(reply['body']),'비공개 장부 검증 실패')
+    check(reply.get('statusCode')==200 and ('nodes' if fleet else 'machine') in json.loads(reply['body']),'비공개 장부 검증 실패')
     print('공동 매장 버전 검증',version,flush=True)
     try:
         alias=fn.get_alias(FunctionName=NAME,Name='live')
@@ -86,7 +88,7 @@ def publish(fn,data,arn,env):
     return alias['AliasArn']
 
 
-def attach(api,fn,acct,gw,alias,socket):
+def attach(api,fn,acct,gw,alias,socket,NAME=NAME,path='/square/v1'):
     aid=gw['ApiId']
     stage='live' if socket else '$default'
     uri='arn:aws:apigateway:'+REGION+':lambda:path/2015-03-31/functions/'+alias+'/invocations' if socket else alias
@@ -95,7 +97,7 @@ def attach(api,fn,acct,gw,alias,socket):
     check(len(targets)<=1)
     target=targets[0] if targets else api.create_integration(ApiId=aid,IntegrationUri=uri,IntegrationType='AWS_PROXY',TimeoutInMillis=13000,**opts)
     check(target['IntegrationUri']==uri)
-    source='arn:aws:execute-api:'+REGION+':'+acct+':'+aid+('/live/*' if socket else '/*/POST/square/v1')
+    source='arn:aws:execute-api:'+REGION+':'+acct+':'+aid+('/live/*' if socket else '/*/POST'+path)
     sid='Square'+aid
     try:
         fn.add_permission(FunctionName=NAME,Qualifier='live',StatementId=sid,Action='lambda:InvokeFunction',
@@ -105,14 +107,14 @@ def attach(api,fn,acct,gw,alias,socket):
         check(any(s['Sid']==sid and source in json.dumps(s['Condition']) for s in statements))
     routes={r['RouteKey']:r for r in api.get_routes(ApiId=aid)['Items']}
     endpoint='integrations/'+target['IntegrationId']
-    for route in (['$connect','$default','$disconnect'] if socket else ['POST /square/v1']):
+    for route in (['$connect','$default','$disconnect'] if socket else ['POST '+path]):
         if route in routes:
             check(routes[route]['Target']==endpoint)
         else:
             api.create_route(ApiId=aid,RouteKey=route,Target=endpoint,AuthorizationType='NONE')
     if not api.get_stages(ApiId=aid)['Items']:
         deploy=dict(DeploymentId=api.create_deployment(ApiId=aid)['DeploymentId']) if socket else dict(AutoDeploy=True)
-        api.create_stage(ApiId=aid,StageName=stage,DefaultRouteSettings=dict(ThrottlingBurstLimit=65,ThrottlingRateLimit=30),
+        api.create_stage(ApiId=aid,StageName=stage,DefaultRouteSettings=dict(ThrottlingBurstLimit=20 if path=='/fleet/v1' else 65,ThrottlingRateLimit=8 if path=='/fleet/v1' else 30),
                          Tags=TAGS,**deploy)
 
 
@@ -142,6 +144,10 @@ def main():
         allow(['ec2:StartInstances','ec2:StopInstances'],'arn:aws:ec2:'+REGION+':'+acct+':instance/'+instance,
               Condition={'StringEquals':{'ec2:ResourceTag/Project':NAME}})]
     env=dict(NOTIFY=callback,TABLE=info['TableName'],ANALYZER=instance,GUARD=watch,WATCH_ARN=queue)
+    # 46단계 배포 이후의 시작은 기존 분석기 두 대도 통합 예산을 통과해야 한다.
+    import meter
+    if meter.read(client('dynamodb'),info['TableName'],meter.KEY):
+        env['FLEET_METER']='1'
     if worker:
         rules.append(allow(['ec2:StartInstances','ec2:StopInstances'],'arn:aws:ec2:'+REGION+':'+acct+':instance/'+worker,
                      Condition={'StringEquals':{'ec2:ResourceTag/Project':PROJECT}}))

@@ -3,6 +3,7 @@ import json
 import os
 import time
 import boto3
+import meter
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from ledger import day, require
@@ -92,7 +93,11 @@ def request(db,table,w,now,op):
         ConditionExpression='#d = :old',ExpressionAttributeNames={'#d':'doc'},
         ExpressionAttributeValues={':old':{'S':json.dumps(old)}})
     try:
-        db.put_item(TableName=table,Item={'id':{'S':'lease'},'doc':{'S':json.dumps(lease)},'stamp':{'N':str(now)}},**cond)
+        spec=dict(TableName=table,Item={'id':{'S':'lease'},'doc':{'S':json.dumps(lease)},'stamp':{'N':str(now)}},**cond)
+        if new and os.environ.get('FLEET_METER'):
+            meter.commit(db,table,'square',now,33,spec)
+        else:
+            db.put_item(**spec)
     except ClientError as e:
         if e.response['Error']['Code']!='ConditionalCheckFailedException':
             raise

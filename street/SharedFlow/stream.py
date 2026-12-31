@@ -3,6 +3,7 @@ import json
 import os
 import time
 import boto3
+import meter
 from botocore.exceptions import ClientError
 from ledger import day, require, KST
 from datetime import datetime
@@ -24,13 +25,17 @@ def key(name):
     return {'id':{'S':name}}
 
 
-def change(db,table,old,new):
+def change(db,table,old,new,opening=False):
     """두 창이 동시에 시작해도 하나의 예약만 성공하도록 원래 문서와 대조한다."""
     args=dict(ConditionExpression='attribute_not_exists(id)') if not old else dict(
         ConditionExpression='#doc=:old',ExpressionAttributeNames={'#doc':'doc'},
         ExpressionAttributeValues={':old':{'S':json.dumps(old)}})
     try:
-        db.put_item(TableName=table,Item=dict(key(LEASE),doc={'S':json.dumps(new)}),**args)
+        spec=dict(TableName=table,Item=dict(key(LEASE),doc={'S':json.dumps(new)}),**args)
+        if opening and os.environ.get('FLEET_METER'):
+            meter.commit(db,table,'stream',new['start'],RESERVE,spec)
+        else:
+            db.put_item(**spec)
         return True
     except ClientError as err:
         if err.response['Error']['Code']!='ConditionalCheckFailedException':
@@ -94,7 +99,7 @@ def request(db,table,now,action):
         ec=boto3.client('ec2',config=CFG)
         require(instance(ec,SERVER)=='stopped','정지 상태를 확인 중입니다.')
         watch(900)
-        require(change(db,table,old,new),'이미 시작 요청이 있습니다. 화면을 다시 확인하세요.')
+        require(change(db,table,old,new,opening=True),'이미 시작 요청이 있습니다. 화면을 다시 확인하세요.')
         # 시작 응답이 불명확해도 새 요청으로 다시 시작하지 않는다. 감시 큐가 기한을 확인한다.
         ec.start_instances(InstanceIds=[SERVER])
     elif action in ('pulse','boot'):
