@@ -41,7 +41,13 @@ const randomVisit=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n
 // 방문 키는 현재 페이지 메모리에서만 사용한다. URL, 쿠키, 로컬 저장소에는 넣지 않는다.
 const visit=online?randomVisit():null;
 let orderId=online?crypto.randomUUID():'042', pending=false, uncertain=false, firstAttempt=0;
+// 첫 조회만 준비를 기다린다. 주문은 준비 전이나 만료 후 큐에 보관하지 않는다.
+const machine=online&&window.startExperience?.('order');
 async function read(path,init={}){
+    if(machine){
+        if(!init.method||init.method==='GET')await machine.connected;
+        if(!machine.valid())throw new Error('서버 준비 상태를 확인하세요.');
+    }
     const res=await fetch(endpoint+path,{...init,credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9500)});
     if(!res.ok)throw Object.assign(new Error('조회 실패'),{status:res.status});
     return res.json();
