@@ -103,3 +103,18 @@
 [submodule "finance/RiskFlow"]
 	path = finance/RiskFlow
 	url = https://github.com/Ryucho7/riskflow.git
+[submodule "retail/ProductFlow"]
+	path = retail/ProductFlow
+	url = https://github.com/Ryucho7/productflow.git
+[submodule "retail/PricingFlow"]
+	path = retail/PricingFlow
+	url = https://github.com/Ryucho7/pricingflow.git
+[submodule "retail/CheckoutFlow"]
+	path = retail/CheckoutFlow
+	url = https://github.com/Ryucho7/checkoutflow.git
+[submodule "retail/ShelfFlow"]
+	path = retail/ShelfFlow
+	url = https://github.com/Ryucho7/shelfflow.git
+[submodule "retail/FreshFlow"]
+	path = retail/FreshFlow
+	url = https://github.com/Ryucho7/freshflow.git
