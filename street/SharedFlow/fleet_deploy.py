@@ -8,6 +8,7 @@ import zipfile
 from infra import HERE, REGION, NAME, SESSION, account, client, check, role, table
 from deploy import attach, gateway, publish
 from ledger import KST,day
+import observer
 import meter
 
 FLEET='ryucho7-fleet46'
@@ -22,7 +23,7 @@ UTC=timezone.utc
 def package():
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w') as out:
-        for name in ['fleet.py','ledger.py','meter.py']:
+        for name in ['fleet.py','ledger.py','meter.py','observer.py']:
             body=(HERE/name).read_bytes()
             compile(body,name,'exec')
             out.writestr(zipfile.ZipInfo(name),body,compress_type=zipfile.ZIP_DEFLATED)
@@ -96,9 +97,23 @@ def setup(acct,ids,nodes,relays):
               allow('ec2:StopInstances',[arn+i for i in ids.values()]),
               allow('lambda:InvokeFunction',list(relays.values())),allow('sns:Publish',topic),
               allow('budgets:ViewBudget','arn:aws:budgets::'+acct+':budget/'+BUDGET)]
+    # 역할에는 지정된 메모리 조회 문서와 기존 3대만 허용한다. 일반 셸 실행 문서는 허용하지 않는다.
+    ssm=client('ssm')
+    try:
+        ssm.create_document(Name=observer.DOC,Content=json.dumps(observer.DOCUMENT),DocumentType='Command',
+                            DocumentFormat='JSON',Tags=[dict(Key='Project',Value=NAME)])
+    except ssm.exceptions.DocumentAlreadyExists:
+        pass
+    check(json.loads(ssm.get_document(Name=observer.DOC,DocumentVersion='1',DocumentFormat='JSON')['Content'])==observer.DOCUMENT)
+    policies.extend([allow('cloudwatch:GetMetricStatistics','*'),allow('ssm:GetCommandInvocation','*'),
+                     allow('ssm:SendCommand',['arn:aws:ssm:'+REGION+':'+acct+':document/'+observer.DOC]
+                            +[arn+ids[a] for a in RELAYS])])
+    names=dict(order='ryucho7-flow-play-13',ticket='ticketflow',six='sixflow',square=NAME+'-http',fleet=FLEET+'-http')
+    apis={x['Name']:x['ApiId'] for p in client('apigatewayv2').get_paginator('get_apis').paginate() for x in p['Items']}
     execution=role(FLEET+'-app','lambda',policies)
     fn=client('lambda')
-    env=dict(TABLE=TABLE,MACHINES=json.dumps(ids),RELAYS=json.dumps(relays),OWNER=acct,BUDGET=BUDGET,ALERTS=topic)
+    env=dict(TABLE=TABLE,MACHINES=json.dumps(ids),RELAYS=json.dumps(relays),OWNER=acct,BUDGET=BUDGET,ALERTS=topic,
+             PUBLIC_APIS=json.dumps({a:apis[n] for a,n in names.items() if n in apis}))
     alias=publish(fn,package(),execution,env,FLEET,True)
     api=client('apigatewayv2')
     gw=gateway(api,False,FLEET)

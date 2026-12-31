@@ -8,6 +8,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 import meter
+import sys
+import observer
 from ledger import Refused,day,require,KST
 
 PRIMARY=('order','ticket','six')
@@ -229,7 +231,7 @@ def billing(now):
     save(meter.KEY,old,dict(old,billAt=now,block=full))
 
 
-def sweep(event,now):
+def sweep(event,now,context_limit=None):
     due=datetime.fromisoformat(event['due'].replace('Z','+00:00')).astimezone(KST)
     delay=now-int(due.timestamp()*1000)
     require(0<=delay<120000,'예약 시각 확인 필요')
@@ -251,6 +253,12 @@ def sweep(event,now):
     if status['warning'] or not status['enabled']:
         notice('budget'+status['month'],'공동 체험 실행 예산 경고 · 예약 기준 '+str(status['reserved'])+'원',now,86400000)
     save('fleet:last',read('fleet:last'),dict(at=now,due=due.isoformat(),errors=failures))
+    # 관측 부가 기능이 실패해도 사용권 검사와 자동 종료는 이미 확정돼 있다.
+    if not context_limit or context_limit()>20000:
+        try:
+            observer.collect(sys.modules[__name__],states,now)
+        except Exception:
+            pass
     return failures
 
 
@@ -280,7 +288,7 @@ def public(event,now):
         require(guarded,'자동 종료 점검 중입니다. 잠시 후 다시 시도하세요.',503)
         request(app,op,now,states[app])
     nodes=[view(a,states[a],now,a==app) for a in NAMES if not app or app==a]
-    return dict(now=now,nodes=nodes,budget=meter.summary(read(meter.KEY),now),guarded=guarded)
+    return dict(now=now,nodes=nodes,metrics=read('ops:metrics') if not app else {},budget=meter.summary(read(meter.KEY),now),guarded=guarded)
 
 
 def handler(event,context):
@@ -288,7 +296,7 @@ def handler(event,context):
     # Scheduler와 관리자 CLI는 IAM 서명이 있는 Lambda 직접 호출만 사용한다.
     if 'requestContext' not in event:
         if event.get('job')=='tick':
-            return sweep(event,now)
+            return sweep(event,now,context.get_remaining_time_in_millis)
         if event.get('job')=='admin':
             app=event['app']
             require(app in PRIMARY and health(now),'점검 중입니다.')

@@ -11,6 +11,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 import ledger
+import operations
 import power
 import stream
 
@@ -68,6 +69,7 @@ def broadcast(w):
 
 
 def board(op, data, cid):
+    started=time.perf_counter()
     identity=None
     if op!='leave':
         secret=data.get('key')
@@ -84,13 +86,18 @@ def board(op, data, cid):
         # 원장을 먼저 읽어야 동시에 완료된 같은 명령을 이전 상태 충돌로 오판하지 않는다.
         row=read(KEY)
         if op=='act':
+            beforeLookup=time.perf_counter()
             old=read(key)
+            lookup=operations.elapsed(beforeLookup)
             if old:
                 require(old['sig']['S']==signature,'같은 번호의 명령이 다릅니다.')
                 return dict(json.loads(old['result']['S']), replay=True)
             require(abs(now-command['at'])<600000,'만료된 명령입니다. 주문 내역을 확인하세요.')
         w=json.loads(zlib.decompress(row['data']['B'])) if row else ledger.fresh(now)
         rev=int(row['rev']['N']) if row else 0
+        if op=='ops':
+            return operations.handle(DB,TABLE,w,identity,data,now)
+        traced=None
         previous=list(w['orders'])
         before={o['no']:len(o['history']) for o in previous} if w.get('packet') else {}
         changed=ledger.advance(w,now)
@@ -115,6 +122,9 @@ def board(op, data, cid):
                     notify=changed=True
         elif op=='act':
             result=ledger.act(w,identity,command,now)
+            if command['type']=='order':
+                traced=w['orders'][0]
+                operations.stamp(traced,started,lookup,attempt)
             notify=changed=True
             result.update(ok=True,rev=w['rev']+1)
             receipt=dict(key, sig={'S':signature},result={'S':json.dumps(result)},ttl={'N':str(now//1000+86400)})
@@ -131,9 +141,12 @@ def board(op, data, cid):
         # 첫 배포 시 보존 중인 익명 주문부터 시작한다. 자동 처리 직후 화면에서 사라진 주문도 포함한다.
         batch=stream.packet(w,before,previous) if os.environ.get('STREAM_SERVER') and (changed or not w.get('packet')) else None
         if changed or batch:
+            write=time.perf_counter()
             if not persist(w,rev,receipt,batch):
                 time.sleep(random.uniform(.01,.035)*(attempt+1))
                 continue
+            if traced:
+                operations.timing(DB,TABLE,traced,started,write)
             if notify:
                 broadcast(w)
         if op=='state':
@@ -175,7 +188,7 @@ def handler(event, context):
             require(op in ('join','beat'),'알림 연결 요청을 확인하세요.',400)
         else:
             require(route=='POST /square/v1' and headers.get('content-type','').split(';')[0]=='application/json'
-                    and op in ('state','act','analyze','keep','stream'),'지원하지 않는 경로입니다.',400)
+                    and op in ('state','act','analyze','keep','stream','ops'),'지원하지 않는 경로입니다.',400)
         start=time.monotonic()
         result=board(op,data,cid)
         if cid and op=='join':

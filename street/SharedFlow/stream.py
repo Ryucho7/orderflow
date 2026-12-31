@@ -137,7 +137,7 @@ def status(db,table,now):
                 left=LIMIT-(old.get('uses',0) if old.get('day')==day(now) else 0),
                 minutes=minutes,limit=MONTH,reserved=cost(minutes),budget=BUDGET,base=cost(0,False),
                 hourly=HOURLY*WON/1000000,checked=old.get('checked',0),credit=old.get('credit','unknown'),
-                drill=old.get('drill',0),stopped=old.get('stopped',0))
+                practice=old.get('practice') if active else None,drill=old.get('drill',0),stopped=old.get('stopped',0))
 
 
 def guard(db,table):

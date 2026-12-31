@@ -79,6 +79,10 @@ def poll():
             put(name,data[k])
     if lease.get('drill',0)>number('request'):
         put('request',str(lease['drill']))
+    # 별도 실습은 서버가 검증한 선택값만 전달한다. 사용권을 연장하지 않는다.
+    p=lease.get('practice',{})
+    if p.get('id',0)>number('practice-fired') and p['id']>=lease['start']:
+        put('practice.json',json.dumps(p))
     sample(lease)
     return True
 

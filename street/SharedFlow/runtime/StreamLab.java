@@ -158,12 +158,12 @@ public final class StreamLab {
         public void close()throws Exception{if(c!=null)c.close();}
         public void invoke(String s,Context ctx)throws Exception{
             ObjectNode r=body(s);
-            try(var q=c.prepareStatement("INSERT INTO events(id,offnum,orderno,stage,shop,amount,moment,items,processed,minute) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")){
+            try(var q=c.prepareStatement("INSERT INTO events(id,offnum,orderno,stage,shop,amount,moment,items,processed,minute,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")){
                 q.setString(1,r.get("id").asText());q.setLong(2,offset(s));q.setLong(3,r.get("no").asLong());
                 q.setString(4,r.get("stage").asText());q.setInt(5,r.get("shop").asInt());q.setInt(6,r.get("amount").asInt());
                 q.setLong(7,r.get("at").asLong());
                 q.setArray(8,c.createArrayOf("integer",JSON.treeToValue(r.get("items"),Integer[].class)));
-                q.setLong(9,now());q.setLong(10,r.get("minute").asLong());q.executeUpdate();
+                q.setLong(9,now());q.setLong(10,r.get("minute").asLong());q.setLong(11,r.path("publishedAt").asLong());q.executeUpdate();
             }
         }
     }
@@ -196,7 +196,7 @@ public final class StreamLab {
             var path=Path.of("in-"+(seq+1)+".json");
             if(!Files.exists(path))break;
             for(var r:JSON.readTree(Files.readString(path))){
-                producer.send(new ProducerRecord<>(TOPIC,0,r.get("id").asText(),r.toString())).get(15,TimeUnit.SECONDS);
+                producer.send(new ProducerRecord<>(TOPIC,0,r.get("id").asText(),((ObjectNode)r).put("publishedAt",now()).toString())).get(15,TimeUnit.SECONDS);
                 write("last.json",r.toString());
             }
             write("checkpoint",Long.toString(++seq));Files.deleteIfExists(path);
@@ -213,6 +213,115 @@ public final class StreamLab {
         }
     }
 
+    /** 55·58단계 전용 워크플로. 실제 매장과 좌석에는 접근하지 않고 독립된 실습 원장에만 쓴다. */
+    @WorkflowInterface public interface Journey {
+        @WorkflowMethod void travel(long run,String mode,String seat,int cups);
+    }
+    /** 외부 I/O를 활동으로 분리해 워크플로 재생 시 결제와 보상을 중복 실행하지 않는다. */
+    @ActivityInterface public interface Experiments {
+        void recordStep(long id,String step,String outcome,String seat,int cups);
+        void backlog(long id);
+        void transientFailure(long id);
+    }
+    /** 승인된 단계만 역순으로 취소한다. 거절과 응답 불명은 구분하며 후자는 활동 재시도를 기다린다. */
+    public static class JourneyFlow implements Journey {
+        public void travel(long id,String mode,String seat,int cups){
+            var db=Workflow.newActivityStub(Experiments.class,ActivityOptions.newBuilder()
+                .setStartToCloseTimeout(Duration.ofSeconds(30))
+                .setRetryOptions(RetryOptions.newBuilder().setInitialInterval(Duration.ofSeconds(4))
+                    .setMaximumInterval(Duration.ofSeconds(12)).build()).build());
+            if(mode.equals("kafka"))db.backlog(id);
+            else if(mode.equals("retry"))db.transientFailure(id);
+            else {
+                var accepted=new ArrayDeque<String>();
+                for(String step:List.of("seat","coffee","pay","delivery")){
+                    if(mode.equals(step)){
+                        db.recordStep(id,step,"declined",seat,cups);
+                        while(!accepted.isEmpty()){
+                            Workflow.sleep(Duration.ofMillis(1100));
+                            db.recordStep(id,accepted.pop(),"undo",seat,cups);
+                        }
+                        db.recordStep(id,"finish","compensated",seat,cups);
+                        return;
+                    }
+                    db.recordStep(id,step,"ok",seat,cups);
+                    accepted.push(step);
+                    Workflow.sleep(Duration.ofMillis(1100));
+                }
+            }
+            db.recordStep(id,"finish","done",seat,cups);
+        }
+    }
+    /** 실습별 결제·재고·좌석 상태와 처리 이력을 한 트랜잭션으로 확정한다. */
+    public static class Practice implements Experiments {
+        public void recordStep(long id,String step,String outcome,String seat,int cups){
+            save(id,step,outcome,seat,cups,0);
+        }
+        /** 활동의 동일 응답을 잃었을 때 같은 실행·단계·결과는 다시 반영하지 않는다. */
+        private void save(long id,String step,String outcome,String seat,int cups,int lag){
+            try(var c=db();var log=c.prepareStatement("INSERT INTO practice_log(run,step,outcome,moment,attempt,lag,seat,cups) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING");
+                var entry=c.prepareStatement("INSERT INTO practice_assets(run,step,quantity) VALUES(?,?,?)");
+                var undo=c.prepareStatement("UPDATE practice_assets SET quantity=0 WHERE run=? AND step=? AND quantity>0")){
+                c.setAutoCommit(false);
+                log.setLong(1,id);log.setString(2,step);log.setString(3,outcome);log.setLong(4,now());
+                log.setInt(5,Activity.getExecutionContext().getInfo().getAttempt());log.setInt(6,lag);
+                log.setString(7,seat);log.setInt(8,cups);
+                if(log.executeUpdate()==1){
+                    if(outcome.equals("ok")){
+                        entry.setLong(1,id);entry.setString(2,step);
+                        entry.setInt(3,step.equals("pay")?45000+3500*cups:step.equals("coffee")?cups:1);
+                        entry.executeUpdate();
+                    }else if(outcome.equals("undo")){
+                        undo.setLong(1,id);undo.setString(2,step);
+                        if(undo.executeUpdate()!=1)throw new SQLException("missing reservation");
+                    }
+                }
+                c.commit();
+            }catch(SQLException e){throw Activity.wrap(e);}
+        }
+        /** 임시 실패와 Temporal 재시도 모두 해당 실습의 이력에 남긴다. */
+        public void transientFailure(long id){
+            boolean first=Activity.getExecutionContext().getInfo().getAttempt()==1;
+            save(id,"retry",first?"failed":"recovered","",0,0);
+            if(first)throw new IllegalStateException("실습 첫 시도");
+        }
+        /** 전용 토픽의 소비만 6초 늦춘 뒤 이 실행의 레코드 10건을 실제로 읽는다. */
+        public void backlog(long id){
+            String topic="isolated-practice-v1";
+            var tp=new TopicPartition(topic,0);
+            try(var producer=new KafkaProducer<String,String>(Map.of("bootstrap.servers",KAFKA,"acks","all","enable.idempotence",true,"max.block.ms",6000),
+                    new StringSerializer(),new StringSerializer());var reader=consumer()){
+                long start=-1;
+                for(int i=0;i<10;i++){
+                    var meta=producer.send(new ProducerRecord<>(topic,0,""+id,""+i)).get(6,TimeUnit.SECONDS);
+                    if(i==0)start=meta.offset();
+                }
+                reader.assign(List.of(tp));reader.seek(tp,start);
+                int lag=Math.toIntExact(reader.endOffsets(List.of(tp)).get(tp)-reader.position(tp));
+                save(id,"kafka","paused","",0,lag);
+                Thread.sleep(6000);
+                var ids=new HashSet<String>();
+                long deadline=now()+6000;
+                while(ids.size()<10&&now()<deadline){
+                    for(var row:reader.poll(Duration.ofMillis(300)))if((""+id).equals(row.key()))ids.add(row.value());
+                }
+                if(ids.size()!=10)throw new IllegalStateException("이벤트 수 확인 필요");
+                save(id,"kafka","drained","",0,Math.toIntExact(reader.endOffsets(List.of(tp)).get(tp)-reader.position(tp)));
+            }catch(Exception e){throw Activity.wrap(e);}
+        }
+    }
+    /** 공개 요청에서 받은 ID는 서버 시각으로 발급된다. 재부팅 시 같은 ID의 실행을 중복 시작하지 않는다. */
+    static void practice(WorkflowClient client)throws Exception{
+        if(!Files.exists(Path.of("practice.json")))return;
+        var p=JSON.readTree(Files.readString(Path.of("practice.json")));
+        long run=p.path("id").asLong();
+        if(run<=number("practice-fired")||now()-run>120000)return;
+        var flow=client.newWorkflowStub(Journey.class,options("journey-"+run));
+        try{WorkflowClient.start(flow::travel,run,p.path("mode").asText(),p.path("seat").asText(),p.path("cups").asInt());}
+        catch(WorkflowExecutionAlreadyStarted already){/* 같은 실습을 재발행하지 않는다. */}
+        write("practice-fired",Long.toString(run));
+    }
+
     /** 재생과 영업일 변경을 구분하기 위해 오늘 매출은 영속 저장된 고유 전달 이벤트에서 읽는다. */
     static ObjectNode snapshot(Connection c)throws Exception{
         var out=JSON.createObjectNode();
@@ -222,6 +331,17 @@ public final class StreamLab {
             try(var r=stmt.executeQuery("SELECT count(*),count(done_at),count(distinct workflow) FROM events")){
                 r.next();out.put("distinct",r.getLong(1)).put("activities",r.getLong(2)).put("flows",r.getLong(3));
             }
+            // 최근 실행만 전달해 다른 참가자의 명령이나 과거 전체 이력이 노출되지 않게 한다.
+            out.put("version",61);
+            var practice=out.putArray("practice");
+            try(var r=stmt.executeQuery("SELECT run,step,outcome,moment,attempt,lag,seat,cups FROM practice_log WHERE run IN (SELECT DISTINCT run FROM practice_log ORDER BY run DESC LIMIT 3) ORDER BY seq")){
+                while(r.next())practice.addObject().put("id",r.getLong(1)).put("step",r.getString(2)).put("outcome",r.getString(3))
+                    .put("at",r.getLong(4)).put("attempt",r.getInt(5)).put("lag",r.getInt(6)).put("seat",r.getString(7)).put("cups",r.getInt(8));
+            }
+            var assets=out.putArray("assets");
+            try(var r=stmt.executeQuery("SELECT run,step,quantity FROM practice_assets WHERE run IN (SELECT DISTINCT run FROM practice_log ORDER BY run DESC LIMIT 3) ORDER BY run DESC,step")){
+                while(r.next())assets.addObject().put("id",r.getLong(1)).put("step",r.getString(2)).put("qty",r.getInt(3));
+            }
             var sales=out.putArray("sales");
             for(int shop=0;shop<2;shop++){
                 try(var r=stmt.executeQuery("SELECT count(*),sum(amount),sum(amount-amount*3/100),sum(items[1]),sum(items[2]),sum(items[3]),sum(items[4]),sum(items[5]),sum(items[6]) FROM events WHERE stage='done' AND moment>="+midnight+" AND shop="+shop)){
@@ -230,10 +350,10 @@ public final class StreamLab {
                     var menu=row.putArray("items");for(int i=4;i<=9;i++)menu.add(r.getLong(i));
                 }
             }
-            try(var r=stmt.executeQuery("SELECT orderno,stage,moment,offnum,processed,done_at,attempt,minute,shop FROM events ORDER BY offnum DESC LIMIT 16")){
+            try(var r=stmt.executeQuery("SELECT orderno,stage,moment,offnum,processed,done_at,attempt,minute,shop,published_at FROM events ORDER BY offnum DESC LIMIT 16")){
                 while(r.next())recent.addObject().put("no",r.getLong(1)).put("stage",r.getString(2)).put("at",r.getLong(3))
                     .put("offset",r.getLong(4)).put("ms",Math.max(0,r.getLong(5)-r.getLong(3)))
-                    .put("finished",r.getLong(6)).put("attempt",r.getInt(7)).put("minute",r.getLong(8)).put("shop",r.getInt(9));
+                    .put("finished",r.getLong(6)).put("attempt",r.getInt(7)).put("minute",r.getLong(8)).put("shop",r.getInt(9)).put("sentAt",r.getLong(10)).put("stored",r.getLong(5));
             }
             try(var r=stmt.executeQuery("SELECT id,attempt,recovered FROM drills ORDER BY id DESC LIMIT 1")){
                 if(r.next())out.putObject("drill").put("id",r.getLong(1)).put("attempt",r.getInt(2)).put("recovered",r.getBoolean(3));
@@ -252,8 +372,8 @@ public final class StreamLab {
             schema.execute(Files.readString(Path.of("schema.sql")));
             var workers=WorkerFactory.newInstance(client);
             var worker=workers.newWorker(QUEUE);
-            worker.registerWorkflowImplementationTypes(DeliveryFlow.class,DrillFlow.class);
-            worker.registerActivitiesImplementations(new DatabaseTasks());
+            worker.registerWorkflowImplementationTypes(DeliveryFlow.class,DrillFlow.class,JourneyFlow.class);
+            worker.registerActivitiesImplementations(new DatabaseTasks(),new Practice());
             workers.start();
             producer.partitionsFor(TOPIC);
             var env=StreamExecutionEnvironment.createLocalEnvironment(1);
@@ -268,6 +388,7 @@ public final class StreamLab {
             while(true){
                 publish(producer,client);
                 signal(c,client);
+                practice(client);
                 var status=job.getJobStatus().get(5,TimeUnit.SECONDS);
                 if(status.isGloballyTerminalState())throw new IllegalStateException(status.name());
                 long end=reader.endOffsets(List.of(TP)).get(TP);
