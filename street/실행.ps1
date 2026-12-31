@@ -1,19 +1,27 @@
 # 로컬 전용 앱 묶음이다. 검증용 DB, 포트와 비밀값은 기본 체험과 분리한다.
 param([switch]$Lab,[switch]$SkipBuild,[switch]$Stop,[switch]$WebOnly,[switch]$Offline,
-      [switch]$Phone,[string]$PhoneAddress,[switch]$Internet)
+      [switch]$Phone,[string]$PhoneAddress,[switch]$Internet,[switch]$Operations)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=$OutputEncoding=[System.Text.UTF8Encoding]::new($false)
 $root=Split-Path $PSScriptRoot -Parent
 $repos=Split-Path $root -Parent
 $project=if($Lab){'street-check'}else{'street-local'}
 $env:STREET_PORT=if($Lab){'14188'}else{'4188'}
+if($Operations){
+    if($Phone -or $PhoneAddress -or $Internet){throw '운영 실험은 PC 전용 별도 장부에서 실행합니다.'}
+    # 자동 검증 스크립트는 14198만 대상으로 한다. 체험판의 장부와 브라우저 저장소를 분리한다.
+    $project=if($Lab){'street-ops'}else{'street-ops-demo'}
+    $env:STREET_PORT=if($Lab){'14198'}else{'4198'}
+}
 $origin="http://127.0.0.1:$env:STREET_PORT"
 $base='D:/UnionPOS-Data/JUNE_PROJECT/builds'
 $env:STREET_BUILD="$base/street"
+if($Operations){$env:STREET_BUILD="$base/$project-artifacts"}
 $run="$base/$project"
 $env:STREET_RUN=$run
 $keyFile="$run/.env"
 $compose=@('compose','--project-name',$project,'--env-file',$keyFile,'-f',"$PSScriptRoot/compose.yaml")
+if($Operations){$compose+=@('-f',"$PSScriptRoot/OperationsFlow/compose.yaml")}
 if($Stop){
     # 볼륨과 장부는 보존한다.
     & docker @compose down
@@ -45,6 +53,10 @@ if($WebOnly -or $SkipBuild){
     $env:GRADLE_USER_HOME="$base/gradle-home"
     $argsBuild=@('-I',"$PSScriptRoot/output.gradle",'--console=plain','-q',':bootJar')
     if($Offline){$argsBuild+='--offline'}
+    if($Operations){
+        & "$root/gradlew.bat" -p "$PSScriptRoot/OperationsFlow" @($argsBuild -ne ':bootJar') installDist
+        if($LASTEXITCODE){throw '운영 실험 빌드 실패'}
+    }
     foreach($path in @($root,"$PSScriptRoot/WaitingFlow","$PSScriptRoot/StoreFlow","$repos/SettlementFlow")){
         # 상점가에는 별도의 3D 화면을 사용한다. 기존 정산 웹 빌드의 npm 디렉터리를 변경하지 않는다.
         $extra=if($path -like '*SettlementFlow'){@('-x','installUi','-x','buildUi')}else{@()}
@@ -60,6 +72,16 @@ foreach($name in 'cafe.css','street.css','three.js','qr.js','actors.js','shops.j
 }
 foreach($name in 'PretendardVariable.woff2','Pretendard-OFL.txt'){
     Copy-Item -LiteralPath "$ui/$name" -Destination "$run/web/static/$name" -Force
+}
+if($Operations){
+    # 공개 HTML과 일반 로컬 기본값은 유지하고 전용 실행 폴더에만 운영실을 추가한다.
+    $index="$run/web/index.html"
+    $html=[IO.File]::ReadAllText($index).Replace('<script defer src="app.js">','<link rel="stylesheet" href="ops.css"><script defer src="ops.js"></script><script defer src="app.js">')
+    [IO.File]::WriteAllText($index,$html,[Text.UTF8Encoding]::new($false))
+    foreach($name in 'ops.css','ops.js','offline-worker.js'){
+        Copy-Item -LiteralPath "$PSScriptRoot/OperationsFlow/web/$name" -Destination "$run/web/static/$name" -Force
+    }
+    Copy-Item -LiteralPath "$ui/cafe-3d/finance.js" -Destination "$run/web/static/finance.js" -Force
 }
 if($WebOnly){return}
 foreach($name in 'orderflow','settlementflow','waitingflow','storeflow'){
@@ -78,6 +100,10 @@ if(!(Test-Path -LiteralPath $keyFile)){
     [IO.File]::WriteAllLines($keyFile,[string[]]$keys,[Text.UTF8Encoding]::new($false))
 }
 $env:STREET_RELEASE=((Get-ChildItem $run -File -Filter '*.jar' | Sort-Object Name | Get-FileHash).Hash -join '-')
+if($Operations){
+    $env:STREET_RELEASE+='-'+(Get-FileHash "$env:STREET_BUILD/operations/build/install/operations/lib/operations.jar").Hash
+    $env:STREET_RELEASE+='-'+(Get-FileHash "$PSScriptRoot/OperationsFlow/plan.py").Hash
+}
 & docker @compose up -d --no-build --quiet-pull
 if($LASTEXITCODE){throw '상점가 컨테이너 기동 실패'}
 # 홈페이지 한 장이 아닌 내부 대기·주문 조회와 정산 원본 응답을 함께 점검한다.
@@ -86,6 +112,12 @@ foreach($i in 1..60){
         $s=Invoke-RestMethod "$origin/street/v1/state" -TimeoutSec 4
         $report=Invoke-WebRequest "$origin/street/v1/statement" -TimeoutSec 5
         if($s.db.shops.Count -ne 2 -or $report.StatusCode -ne 200){throw '매장 준비 중'}
+        if($Operations){
+            $ops=Invoke-RestMethod "$origin/ops/v1/state" -TimeoutSec 5
+            if($ops.shops.Count -ne 2 -or $ops.temporal -ne '연결' -or $ops.redis -ne 'PONG' -or
+                $ops.kafka -ne '연결' -or $ops.flink -ne 'RUNNING'){throw '운영 실험 의존 서비스 준비 중'}
+            Write-Output "가맹점 운영 실험 $origin/?ops=1"
+        }
         if($Phone){
             $mobile="http://$($env:PHONE_IP):$($env:PHONE_PORT)"
             if(!$s.links[0].StartsWith("$mobile/q/")){throw 'QR 주소 확인 필요'}

@@ -1,7 +1,8 @@
 // 검증 전용 스택에서 네 서비스의 실제 HTTP, 트랜잭션, 중복 및 영업일 경계를 함께 검증한다.
 'use strict';
 const assert=require('node:assert/strict');
-const host='http://127.0.0.1:14188';
+// 별도 운영 실험의 기존 계약도 동일한 검증으로 재현한다.
+const host=process.argv.includes('--ops')?'http://127.0.0.1:14198':'http://127.0.0.1:14188';
 const id=()=>crypto.randomUUID().replaceAll('-','');
 const post=async(url,c,origin=new URL(url).origin)=>fetch(url,{method:'POST',headers:{'Origin':origin,'Content-Type':'application/json'},body:JSON.stringify(c),signal:AbortSignal.timeout(12000)});
 const get=async path=>{const res=await fetch(host+'/street/v1/'+path);assert.equal(res.status,200);return res.json()};

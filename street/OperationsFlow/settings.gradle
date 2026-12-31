@@ -1,0 +1,2 @@
+// 3D 상점가 운영 실험은 기존 앱과 별도로 빌드한다.
+rootProject.name='operations'

@@ -2,7 +2,8 @@
 'use strict';
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
 const home='https://ryucho7.github.io/cafe-3d/';
-const local=process.argv.includes('--spring'),origin=local?'http://127.0.0.1:14188/':home;
+const ops=process.argv.includes('--ops'),local=ops||process.argv.includes('--spring');
+const origin=ops?'http://127.0.0.1:14198/':local?'http://127.0.0.1:14188/':home;
 const {STREET_PREVIEW:preview,TRACE_CHECKS:dir}=process.env;
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});

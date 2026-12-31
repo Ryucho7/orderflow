@@ -1,0 +1,69 @@
+# 직원 포트 외에는 호스트에 게시하지 않는다. 기존 앱의 DB와 브로커를 사용하지 않는다.
+x-tenant: &tenant
+  image: postgres:17-alpine
+  environment: {POSTGRES_DB: lab, POSTGRES_USER: lab, POSTGRES_PASSWORD: "${STORE_DB_KEY:?}"}
+  healthcheck:
+    test: ["CMD-SHELL","pg_isready -U lab"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+services:
+  store:
+    environment:
+      OPERATIONS_ENABLED: "true"
+  cafe-db:
+    <<: *tenant
+    volumes: [cafe-data:/var/lib/postgresql/data]
+  bistro-db:
+    <<: *tenant
+    volumes: [bistro-data:/var/lib/postgresql/data]
+  planner:
+    image: python:3.12-slim
+    labels:
+      local.street.build: "${STREET_RELEASE:-local}"
+    read_only: true
+    command: ["python","-B","/code/plan.py"]
+    volumes:
+      - ./OperationsFlow/plan.py:/code/plan.py:ro
+      - ../../KitchenFlow/src/kitchen.py:/code/kitchen.py:ro
+      - ../../DispatchFlow/src/dispatch.py:/code/dispatch.py:ro
+  temporal:
+    image: temporalio/temporal:1.4.1
+    command: ["server","start-dev","--ip","0.0.0.0","--headless","--db-filename","/home/temporal/ops.db"]
+    volumes: [workflow-data:/home/temporal]
+  broker:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xmx256m -Xms96m"
+    volumes: [events:/var/lib/kafka/data]
+  operations:
+    image: eclipse-temurin:21-jre-jammy
+    labels:
+      local.street.build: "${STREET_RELEASE:-local}"
+    depends_on:
+      cafe-db: {condition: service_healthy}
+      bistro-db: {condition: service_healthy}
+      temporal: {condition: service_started}
+      broker: {condition: service_started}
+      redis: {condition: service_started}
+      planner: {condition: service_started}
+    environment:
+      LAB_PASSWORD: ${STORE_DB_KEY:?}
+      TZ: Asia/Seoul
+    volumes: ["${STREET_BUILD}/operations/build/install/operations/lib:/libops:ro"]
+    command: ["java","-XX:ActiveProcessorCount=2","-Xmx640m","--add-opens=java.base/java.util=ALL-UNNAMED","--add-opens=java.base/java.lang=ALL-UNNAMED","-cp","/libops/*","ops.Operations"]
+volumes:
+  cafe-data:
+  bistro-data:
+  events:
+  workflow-data:
