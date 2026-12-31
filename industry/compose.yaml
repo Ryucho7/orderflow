@@ -1,0 +1,50 @@
+# 모든 합성 주문은 전용 네트워크에서만 흘린다. 호스트 포트는 열지 않는다.
+name: ryucho7-industry
+x-service: &boot
+  image: eclipse-temurin:21-jre-jammy
+  depends_on:
+    db: {condition: service_healthy}
+  environment:
+    JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx230m
+    SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
+    SPRING_DATASOURCE_USERNAME: postgres
+    SPRING_DATASOURCE_PASSWORD: ${IND_PASS:?}
+    SPRING_BATCH_JOB_ENABLED: "false"
+    SPRING_BATCH_JDBC_INITIALIZE_SCHEMA: always
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment: {POSTGRES_PASSWORD: "${IND_PASS:?}"}
+    volumes: ["./init.sql:/docker-entrypoint-initdb.d/z-init.sql:ro"]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
+      interval: 2s
+      retries: 35
+  graph:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${IND_PASS:?}
+      NEO4J_server_memory_heap_max__size: 384m
+      NEO4J_server_memory_heap_initial__size: 192m
+      NEO4J_server_memory_pagecache_size: 96m
+  warehouse:
+    <<: *boot
+    command: ["java","-cp","/app/*","flow.WarehouseLab"]
+    volumes: ["${DC_OUT:?}/WarehouseFlow/install/WarehouseFlow/lib:/app:ro"]
+  purchase:
+    <<: *boot
+    command: ["java","-cp","/app/*","flow.PurchaseLab"]
+    volumes: ["${DC_OUT:?}/PurchaseFlow/install/PurchaseFlow/lib:/app:ro"]
+  check:
+    image: ryucho7-industry:1
+    build: ./image
+    command: ["python","/lab/integration.py"]
+    profiles: [check]
+    environment:
+      IND_PASS: ${IND_PASS:?}
+      PYTHONPATH: /forecast:/route:/trace
+    volumes:
+      - ./integration.py:/lab/integration.py:ro
+      - ${INDUSTRY_PROJECTS:-.}/RouteFlow/src:/route:ro
+      - ${INDUSTRY_PROJECTS:-.}/TraceFlow/src:/trace:ro
+      - ${INDUSTRY_PROJECTS:-.}/ForecastFlow/src:/forecast:ro

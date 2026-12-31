@@ -43,3 +43,18 @@
 [submodule "delivery-lab/IdentityFlow"]
 	path = delivery-lab/IdentityFlow
 	url = https://github.com/Ryucho7/identityflow.git
+[submodule "industry/WarehouseFlow"]
+	path = industry/WarehouseFlow
+	url = https://github.com/Ryucho7/warehouseflow.git
+[submodule "industry/PurchaseFlow"]
+	path = industry/PurchaseFlow
+	url = https://github.com/Ryucho7/purchaseflow.git
+[submodule "industry/ForecastFlow"]
+	path = industry/ForecastFlow
+	url = https://github.com/Ryucho7/forecastflow.git
+[submodule "industry/RouteFlow"]
+	path = industry/RouteFlow
+	url = https://github.com/Ryucho7/routeflow.git
+[submodule "industry/TraceFlow"]
+	path = industry/TraceFlow
+	url = https://github.com/Ryucho7/traceflow.git
