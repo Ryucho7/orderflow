@@ -3,7 +3,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
 const projects=['GatewayFlow','EventFlow','NotifyFlow','DataFlow','ObserveFlow'];
 // 각 단계에서 실제로 읽을 구현 또는 검증 구간이다. 리비전이 바뀌면 범위도 다시 검사한다.
 const ranges={
- GatewayFlow:'l38-50 l27-31 l42-47 m13-23 l23-25 l48-56 l64-78 l37-58 t19-27 l27-31 t10-18 m13-31',
+ GatewayFlow:'l38-50 l27-31 l42-47 m13-23 l23-25 l48-60 l67-81 l37-62 t19-27 l27-31 t10-18 m13-31',
  EventFlow:'m8-21 l26-42 m8-10 m24-33 l26-41 l51-60 m24-32 l52-60 l51-55 l54-60 t10-21 m35-38',
  NotifyFlow:'m8-16 l43-48 l31-35 m18-27 m19-26 l23-30 l67-77 l67-77 l51-64 m13-16 t10-18 m34-39',
  DataFlow:'m17-25 m20-25 m10-12 m18-25 l26-40 l14-23 l27-30 m18-22 t10-18 m27-33 m18-25 l26-46',
