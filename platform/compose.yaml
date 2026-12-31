@@ -1,0 +1,131 @@
+# 합성 주문 전용 격리망이다. 게이트웨이와 Grafana만 로컬로 연다.
+name: ryucho7-center
+x-boot: &boot
+  SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
+  SPRING_DATASOURCE_USERNAME: postgres
+  SPRING_DATASOURCE_PASSWORD: ${DC_PASS:?}
+  SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
+  SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET: earliest
+  SPRING_KAFKA_CONSUMER_PROPERTIES_ALLOW_AUTO_CREATE_TOPICS: "false"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+  JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx256m -javaagent:/otel/otel.jar
+x-event: &event
+  image: eclipse-temurin:21-jre-alpine
+  volumes: ["${DC_OUT}/EventFlow/runtime:/app:ro","${DC_OUT}/center/agent:/otel:ro"]
+  command: ["java","-cp","/app:/app/*","flow.EventLab"]
+  depends_on:
+    db: {condition: service_healthy}
+    setup: {condition: service_completed_successfully}
+services:
+  db:
+    image: postgres:17-alpine
+    command: ["postgres","-c","wal_level=logical"]
+    environment: {POSTGRES_PASSWORD: "${DC_PASS:?}"}
+    volumes: ["./init.sql:/docker-entrypoint-initdb.d/orders.sql:ro"]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
+      interval: 2s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+  broker:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xmx320m -Xms128m"
+    healthcheck:
+      test: ["CMD-SHELL","/opt/kafka/bin/kafka-topics.sh --bootstrap-server broker:9092 --list >/dev/null"]
+      interval: 10s
+      timeout: 8s
+      retries: 20
+  topics:
+    image: apache/kafka:3.9.1
+    depends_on:
+      broker: {condition: service_healthy}
+    entrypoint: ["/bin/sh","-c"]
+    command: ["exec /opt/kafka/bin/kafka-topics.sh --bootstrap-server broker:9092 --create --if-not-exists --topic center.public.outbox --partitions 1 --replication-factor 1"]
+  connect:
+    image: quay.io/debezium/connect:3.0.8.Final
+    depends_on:
+      broker: {condition: service_healthy}
+    environment:
+      BOOTSTRAP_SERVERS: broker:9092
+      GROUP_ID: center
+      CONFIG_STORAGE_TOPIC: cfg
+      OFFSET_STORAGE_TOPIC: offsets
+      STATUS_STORAGE_TOPIC: state
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KAFKA_HEAP_OPTS: "-Xmx340m -Xms128m"
+  setup:
+    image: python:3.12-slim
+    depends_on: [connect, db, topics]
+    environment: {DC_PASS: "${DC_PASS:?}"}
+    volumes: ["./connector.py:/setup.py:ro"]
+    command: ["python","-B","/setup.py"]
+  mq:
+    image: rabbitmq:4.1-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: lab
+      RABBITMQ_DEFAULT_PASS: ${DC_PASS:?}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+  analytics:
+    image: clickhouse/clickhouse-server:25.3-alpine
+    environment:
+      CLICKHOUSE_USER: lab
+      CLICKHOUSE_PASSWORD: ${DC_PASS:?}
+  lgtm:
+    image: grafana/otel-lgtm:0.11.5
+    ports: ["127.0.0.1:4391:3000"]
+  event-a:
+    <<: *event
+    environment: {<<: *boot, OTEL_SERVICE_NAME: event-a}
+  event-b:
+    <<: *event
+    environment: {<<: *boot, OTEL_SERVICE_NAME: event-b}
+  notify:
+    <<: *event
+    volumes: ["${DC_OUT}/NotifyFlow/runtime:/app:ro","${DC_OUT}/center/agent:/otel:ro"]
+    command: ["java","-cp","/app:/app/*","flow.NotifyLab"]
+    environment:
+      <<: *boot
+      OTEL_SERVICE_NAME: notify
+      SPRING_RABBITMQ_HOST: mq
+      SPRING_RABBITMQ_USERNAME: lab
+      SPRING_RABBITMQ_PASSWORD: ${DC_PASS:?}
+      SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
+  gateway:
+    <<: *event
+    ports: ["127.0.0.1:4390:8080"]
+    volumes: ["${DC_OUT}/GatewayFlow/runtime:/app:ro","${DC_OUT}/center/agent:/otel:ro"]
+    command: ["java","-cp","/app:/app/*","flow.GatewayLab"]
+    environment:
+      <<: *boot
+      OTEL_SERVICE_NAME: gateway
+      SPRING_DATA_REDIS_HOST: redis
+      CAFE_KEY: ${CAFE_KEY:?}
+      BISTRO_KEY: ${BISTRO_KEY:?}
+  data:
+    image: eclipse-temurin:21-jre-alpine
+    depends_on:
+      topics: {condition: service_completed_successfully}
+      setup: {condition: service_completed_successfully}
+    volumes: ["${DC_OUT}/DataFlow/runtime:/app:ro"]
+    command: ["java","-XX:ActiveProcessorCount=2","-Xmx220m","-cp","/app:/app/*","flow.DataLab"]
+    environment: {CLICKHOUSE_PASSWORD: "${DC_PASS:?}"}
+  observe:
+    image: eclipse-temurin:21-jre-alpine
+    profiles: [probe]
+    volumes: ["${DC_OUT}/ObserveFlow/runtime:/app:ro"]
+    command: ["java","-cp","/app:/app/*","flow.ObserveLab"]

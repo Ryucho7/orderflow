@@ -1,0 +1,29 @@
+// 시드니 공개 체험에는 주문 처리 규칙만 포함하고 로컬 브로커와 DB 어댑터는 제외한다.
+plugins { id 'java' }
+repositories { mavenCentral() }
+java { toolchain { languageVersion=JavaLanguageVersion.of(21) } }
+if(System.getenv('DC_OUT')) layout.buildDirectory.set(file(System.getenv('DC_OUT')+'/center'))
+def home=System.getenv('DC_PROJECTS')?:projectDir.absolutePath
+['EventFlow','ObserveFlow','GatewayFlow','NotifyFlow','DataFlow'].each { name ->
+    def src=file(home+'/'+name+'/src/main/java')
+    if (!src.isDirectory()) throw new GradleException('모듈 초기화 필요: git submodule update --init -- platform')
+    sourceSets.main.java.srcDir(src)
+}
+configurations { agent }
+dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.19.2'
+    agent 'io.opentelemetry.javaagent:opentelemetry-javaagent:2.16.0'
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8' }
+tasks.withType(AbstractArchiveTask).configureEach { preserveFileTimestamps=false;reproducibleFileOrder=true }
+test { useJUnitPlatform() }
+tasks.register('agentJar',Copy){from configurations.agent; into layout.buildDirectory.dir('agent'); rename { 'otel.jar' }}
+tasks.register('lambda',Zip){
+    dependsOn test,jar
+    archiveFileName='center.zip'
+    destinationDirectory=layout.buildDirectory.dir('dist')
+    into('lib'){from jar,configurations.runtimeClasspath}
+}

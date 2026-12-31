@@ -1,0 +1,28 @@
+# 주문 원장에 쓰지 않는 공개 실습과 고정 버전의 한국어 학습 자료를 검증한다.
+name: Verify Data Center
+on:
+  push:
+    branches: [main]
+    paths: ['.gitmodules', 'platform/**', '.github/workflows/platform.yml']
+  pull_request:
+    paths: ['.gitmodules', 'platform/**', '.github/workflows/platform.yml']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: ./gradlew --no-daemon -p platform lambda
+      - run: node platform/publish.cjs "$RUNNER_TEMP/lessons.json"
+      - run: python -m py_compile platform/connector.py platform/deploy.py
+      - name: 로컬 환경 설정 확인
+        run: DC_OUT="$RUNNER_TEMP" DC_PASS=dummy CAFE_KEY=test1 BISTRO_KEY=test2 docker compose -f platform/compose.yaml config --quiet

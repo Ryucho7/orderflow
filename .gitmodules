@@ -13,3 +13,18 @@
 [submodule "franchise/DeployFlow"]
 	path = franchise/DeployFlow
 	url = https://github.com/Ryucho7/deployflow.git
+[submodule "platform/EventFlow"]
+	path = platform/EventFlow
+	url = https://github.com/Ryucho7/eventflow.git
+[submodule "platform/ObserveFlow"]
+	path = platform/ObserveFlow
+	url = https://github.com/Ryucho7/observeflow.git
+[submodule "platform/GatewayFlow"]
+	path = platform/GatewayFlow
+	url = https://github.com/Ryucho7/gatewayflow.git
+[submodule "platform/NotifyFlow"]
+	path = platform/NotifyFlow
+	url = https://github.com/Ryucho7/notifyflow.git
+[submodule "platform/DataFlow"]
+	path = platform/DataFlow
+	url = https://github.com/Ryucho7/dataflow.git

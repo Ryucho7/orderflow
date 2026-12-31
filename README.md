@@ -1,5 +1,9 @@
 # OrderFlow
 
+[IT 데이터센터 입장](https://ryucho7.github.io/?dc=live) · [통합 실습과 검증](platform/README.md) · [60단계 학습](https://ryucho7.github.io/data-center/guide.html) · [면접 문답 120개](https://ryucho7.github.io/data-center/guide.html?view=qa)
+
+데이터센터 독립 저장소 5개 · [GatewayFlow](https://github.com/Ryucho7/gatewayflow) · [EventFlow](https://github.com/Ryucho7/eventflow) · [NotifyFlow](https://github.com/Ryucho7/notifyflow) · [DataFlow](https://github.com/Ryucho7/dataflow) · [ObserveFlow](https://github.com/Ryucho7/observeflow)
+
 [Flow City 가맹점 운영실](https://ryucho7.github.io/flow-city/) · [본사 통합과 검증 결과](franchise/README.md)
 
 독립 저장소 5개 · [SyncFlow](https://github.com/Ryucho7/syncflow) · [StockFlow](https://github.com/Ryucho7/stockflow) · [TrafficFlow](https://github.com/Ryucho7/trafficflow) · [SearchFlow](https://github.com/Ryucho7/searchflow) · [DeployFlow](https://github.com/Ryucho7/deployflow)
