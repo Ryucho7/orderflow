@@ -12,6 +12,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 import ledger
 import power
+import stream
 
 CFG = Config(connect_timeout=2, read_timeout=3, retries={'total_max_attempts':1})
 DB = boto3.client('dynamodb', config=CFG)
@@ -31,12 +32,14 @@ def read(key):
     return DB.get_item(TableName=TABLE,Key=key,ConsistentRead=True).get('Item')
 
 
-def persist(w, rev, receipt):
+def persist(w, rev, receipt, batch=None):
     """원장의 변경 번호와 멱등 영수증을 함께 확정한다. 쓰기 결과 미확정이면 성공을 알리지 않는다."""
     item=dict(KEY,rev={'N':str(rev+1)},data={'B':zlib.compress(json.dumps(w,ensure_ascii=False).encode())})
     condition=dict(ConditionExpression='attribute_not_exists(id)') if not rev else dict(
         ConditionExpression='rev = :rev', ExpressionAttributeValues={':rev':{'N':str(rev)}})
     changes=[dict(Put=dict(TableName=TABLE,Item=item,**condition))]
+    if batch:
+        changes.append(dict(Put=dict(TableName=TABLE,Item=batch,ConditionExpression='attribute_not_exists(id)')))
     if receipt:
         changes.append(dict(Put=dict(TableName=TABLE,Item=receipt,ConditionExpression='attribute_not_exists(id)')))
     try:
@@ -88,6 +91,8 @@ def board(op, data, cid):
             require(abs(now-command['at'])<600000,'만료된 명령입니다. 주문 내역을 확인하세요.')
         w=json.loads(zlib.decompress(row['data']['B'])) if row else ledger.fresh(now)
         rev=int(row['rev']['N']) if row else 0
+        previous=list(w['orders'])
+        before={o['no']:len(o['history']) for o in previous} if w.get('packet') else {}
         changed=ledger.advance(w,now)
         notify=changed
         result,receipt={},None
@@ -113,16 +118,20 @@ def board(op, data, cid):
             notify=changed=True
             result.update(ok=True,rev=w['rev']+1)
             receipt=dict(key, sig={'S':signature},result={'S':json.dumps(result)},ttl={'N':str(now//1000+86400)})
-        elif op in ('analyze','keep'):
+        elif op in ('analyze','keep','stream'):
             p=w['people'].get(identity)
             require(p and p['role']=='dev','개발자 역할로 접속하세요.',403)
+            if op=='stream':
+                return stream.request(DB,TABLE,now,data.get('action'))
             return power.request(DB,TABLE,w,now,op)
         else:
             raise ledger.Refused('허용하지 않은 요청입니다.',400)
         if notify:
             w['rev']+=1
-        if changed:
-            if not persist(w,rev,receipt):
+        # 첫 배포 시 보존 중인 익명 주문부터 시작한다. 자동 처리 직후 화면에서 사라진 주문도 포함한다.
+        batch=stream.packet(w,before,previous) if os.environ.get('STREAM_SERVER') and (changed or not w.get('packet')) else None
+        if changed or batch:
+            if not persist(w,rev,receipt,batch):
                 time.sleep(random.uniform(.01,.035)*(attempt+1))
                 continue
             if notify:
@@ -131,6 +140,9 @@ def board(op, data, cid):
             result=ledger.visible(w,identity,now)
             if data.get('monitor') is True:
                 result['machine']=power.status(DB,TABLE,now,w)
+                if os.environ.get('STREAM_SERVER') and data.get('stream') is True:
+                    result['lab']=stream.status(DB,TABLE,now)
+                    result['lab']['sequence']=w.get('packet',0)
         return result
     raise ledger.Refused('동시 변경 중입니다. 같은 요청으로 확인하세요.',503)
 
@@ -138,8 +150,9 @@ def board(op, data, cid):
 def handler(event, context):
     """허용된 출처와 메시지 형식만 처리한다. 연결 키·클라이언트 원문은 기록하지 않는다."""
     if event.get('Records') and all(r.get('eventSource')=='aws:sqs' and
-            r.get('eventSourceARN')==os.environ.get('WATCH_ARN') and r.get('body')=='check' for r in event['Records']):
-        power.guard(DB,TABLE)
+            r.get('eventSourceARN')==os.environ.get('WATCH_ARN') and r.get('body') in ('check','stream') for r in event['Records']):
+        for kind in {r['body'] for r in event['Records']}:
+            (power if kind=='check' else stream).guard(DB,TABLE)
         return {}
     ctx=event.get('requestContext',{})
     cid=ctx.get('connectionId')
@@ -162,7 +175,7 @@ def handler(event, context):
             require(op in ('join','beat'),'알림 연결 요청을 확인하세요.',400)
         else:
             require(route=='POST /square/v1' and headers.get('content-type','').split(';')[0]=='application/json'
-                    and op in ('state','act','analyze','keep'),'지원하지 않는 경로입니다.',400)
+                    and op in ('state','act','analyze','keep','stream'),'지원하지 않는 경로입니다.',400)
         start=time.monotonic()
         result=board(op,data,cid)
         if cid and op=='join':

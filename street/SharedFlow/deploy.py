@@ -12,7 +12,7 @@ from infra import HERE, REGION, NAME, TAGS, account, client, check, role, table,
 def bundle():
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w') as out:
-        for name in ['edge.py','ledger.py','power.py']:
+        for name in ['edge.py','ledger.py','power.py','stream.py']:
             path=HERE/name
             check(path.is_file() and not path.is_symlink())
             body=path.read_text(encoding='utf8').encode()
@@ -132,14 +132,22 @@ def main():
     callback='https://'+ws['ApiId']+'.execute-api.'+REGION+'.amazonaws.com/live'
     def allow(actions,resource,**other):
         return dict(Effect='Allow',Action=actions,Resource=resource,**other)
-    arn=role(NAME+'-edge','lambda',[
+    from stream_infra import locate, PROJECT
+    worker=locate()
+    rules=[
         allow(['dynamodb:GetItem','dynamodb:PutItem'],info['TableArn']),
         allow('execute-api:ManageConnections','arn:aws:execute-api:'+REGION+':'+acct+':'+ws['ApiId']+'/live/POST/@connections/*'),
         allow(['sqs:SendMessage','sqs:GetQueueAttributes','sqs:ReceiveMessage','sqs:DeleteMessage'],queue),
         allow(['ec2:DescribeInstances','freetier:GetAccountPlanState'],'*'),
         allow(['ec2:StartInstances','ec2:StopInstances'],'arn:aws:ec2:'+REGION+':'+acct+':instance/'+instance,
-              Condition={'StringEquals':{'ec2:ResourceTag/Project':NAME}})])
-    alias=publish(fn,data,arn,dict(NOTIFY=callback,TABLE=info['TableName'],ANALYZER=instance,GUARD=watch,WATCH_ARN=queue))
+              Condition={'StringEquals':{'ec2:ResourceTag/Project':NAME}})]
+    env=dict(NOTIFY=callback,TABLE=info['TableName'],ANALYZER=instance,GUARD=watch,WATCH_ARN=queue)
+    if worker:
+        rules.append(allow(['ec2:StartInstances','ec2:StopInstances'],'arn:aws:ec2:'+REGION+':'+acct+':instance/'+worker,
+                     Condition={'StringEquals':{'ec2:ResourceTag/Project':PROJECT}}))
+        env['STREAM_SERVER']=worker
+    arn=role(NAME+'-edge','lambda',rules)
+    alias=publish(fn,data,arn,env)
     if not fn.list_event_source_mappings(EventSourceArn=queue,FunctionName=alias)['EventSourceMappings']:
         fn.create_event_source_mapping(EventSourceArn=queue,FunctionName=alias,BatchSize=1,Enabled=True)
     for _ in range(30):
