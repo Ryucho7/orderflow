@@ -1,0 +1,7 @@
+# 전력 저장소에서 읽기 전용 대시보드를 제공한다.
+apiVersion: 1
+providers:
+  - name: plant
+    type: file
+    options:
+      path: /var/lib/plant

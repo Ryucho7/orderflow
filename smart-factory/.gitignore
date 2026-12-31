@@ -1,0 +1,5 @@
+# 패키지와 로컬 실행 설정 제외
+build/
+__pycache__/
+*.pyc
+.env*

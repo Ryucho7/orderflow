@@ -1,0 +1,15 @@
+# 컨테이너 안의 일회용 DB가 데이터 원본이다.
+apiVersion: 1
+datasources:
+  - name: Plant
+    uid: plant-db
+    type: postgres
+    url: db:5432
+    user: postgres
+    secureJsonData:
+      password: $PLANT_PASS
+    jsonData:
+      database: postgres
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: true

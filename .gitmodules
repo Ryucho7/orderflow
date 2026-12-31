@@ -58,3 +58,18 @@
 [submodule "industry/TraceFlow"]
 	path = industry/TraceFlow
 	url = https://github.com/Ryucho7/traceflow.git
+[submodule "smart-factory/FactoryFlow"]
+	path = smart-factory/FactoryFlow
+	url = https://github.com/Ryucho7/factoryflow.git
+[submodule "smart-factory/SensorFlow"]
+	path = smart-factory/SensorFlow
+	url = https://github.com/Ryucho7/sensorflow.git
+[submodule "smart-factory/QualityFlow"]
+	path = smart-factory/QualityFlow
+	url = https://github.com/Ryucho7/qualityflow.git
+[submodule "smart-factory/MaintenanceFlow"]
+	path = smart-factory/MaintenanceFlow
+	url = https://github.com/Ryucho7/maintenanceflow.git
+[submodule "smart-factory/EnergyFlow"]
+	path = smart-factory/EnergyFlow
+	url = https://github.com/Ryucho7/energyflow.git
