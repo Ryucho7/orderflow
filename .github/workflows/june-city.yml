@@ -22,6 +22,18 @@ jobs:
         run: |
           python -m pip install -q boto3 PyJWT==2.10.1
           python -B -m unittest discover
+      - name: Terraform 운영 정책과 기동 코드 대조
+        run: |
+          cd cityops
+          curl -fsSL --retry 3 https://releases.hashicorp.com/terraform/1.12.2/terraform_1.12.2_linux_amd64.zip -o tf.zip
+          echo '1eaed12ca41fcfe094da3d76a7e9aa0639ad3409c43be0103ee9f5a1ff4b7437  tf.zip' | sha256sum -c -
+          unzip -q tf.zip terraform
+          ./terraform init -backend=false
+          ./terraform fmt -check
+          ./terraform validate
+          ./terraform plan -out=plan
+          ./terraform show -json plan | python -B policy.py
+          if ./terraform plan -var=cap=40001; then exit 1; fi
   cdc:
     runs-on: ubuntu-latest
     timeout-minutes: 12

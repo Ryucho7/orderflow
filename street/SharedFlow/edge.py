@@ -14,6 +14,7 @@ import ledger
 import operations
 import payflow
 import city
+import evolve
 import power
 import stream
 
@@ -164,6 +165,10 @@ def board(op, data, cid):
 
 def handler(event, context):
     """허용된 출처와 메시지 형식만 처리한다. 연결 키·클라이언트 원문은 기록하지 않는다."""
+    records=event.get('Records') or []
+    if len(records)==1 and records[0].get('eventSource')=='aws:sqs' and os.environ.get('WATCH_ARN') and records[0].get('eventSourceARN')==os.environ['WATCH_ARN'] and records[0].get('body','').startswith('renew:'):
+        evolve.renew(DB,records[0]['body'])
+        return {}
     if event.get('Records') and all(r.get('eventSource')=='aws:sqs' and
             r.get('eventSourceARN')==os.environ.get('WATCH_ARN') and r.get('body') in ('check','stream') for r in event['Records']):
         for kind in {r['body'] for r in event['Records']}:
@@ -186,13 +191,19 @@ def handler(event, context):
         data=json.loads(body)
         require(type(data) is dict,'형식을 확인하세요.',400)
         op=data.get('op')
+        if cid and op=='watch':
+            evolve.watch(DB,data,cid)
+            send(cid,{'watch':True})
+            return reply(200)
         if cid:
             require(op in ('join','beat'),'알림 연결 요청을 확인하세요.',400)
         else:
             require(route=='POST /square/v1' and headers.get('content-type','').split(';')[0]=='application/json'
-                    and op in ('state','act','analyze','keep','stream','ops','pay','payHook','city'),'지원하지 않는 경로입니다.',400)
+                    and op in ('state','act','analyze','keep','stream','ops','pay','payHook','city','evolve'),'지원하지 않는 경로입니다.',400)
         start=time.monotonic()
-        if op=='city':
+        if op=='evolve':
+            result=evolve.handle(DB,data,send)
+        elif op=='city':
             result=city.handle(DB,data)
         else:
             result=payflow.handle(DB,data) if op in ('pay','payHook') else board(op,data,cid)

@@ -1,0 +1,10 @@
+<!-- 일회용 로컬 PostgreSQL에서 동일 SQL의 호출 경로만 비교한다. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>city</groupId><artifactId>mapper-check</artifactId><version>1</version>
+  <dependencies>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>42.7.11</version></dependency>
+    <dependency><groupId>org.mybatis</groupId><artifactId>mybatis</artifactId><version>3.5.19</version></dependency>
+    <dependency><groupId>org.hibernate.orm</groupId><artifactId>hibernate-core</artifactId><version>6.6.18.Final</version></dependency>
+  </dependencies>
+</project>

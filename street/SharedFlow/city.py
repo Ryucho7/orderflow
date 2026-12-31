@@ -291,6 +291,16 @@ def private(db,p,w,actor,now,changes):
     return False,extra
 
 
+def trace_row(w,before,o,event,task,now,elapsed):
+    """공개 주문의 트랜잭션 전후만 보관한다. 지갑 키와 결제 식별값은 노출하지 않는다."""
+    source=before or fresh(now)
+    prev=next((r['state'] for r in source['orders'] if r['no']==event['order']),'')
+    return dict(id=secrets.token_hex(16),seq=w['rev'],at=now,task=task,compute=round(elapsed,2),
+                order=event['order'],stage=event['state'],prev=prev,amount=event['amount'],channel=event['channel'],
+                net=[source['net'],w['net']],stock=w['stock'][:],prior=source['stock'][:],
+                active=sum(x['state'] not in ('done','cancel','expired') for x in w['orders']))
+
+
 def handle(db,p):
     started=time.perf_counter()
     now=clock()
@@ -378,7 +388,7 @@ def handle(db,p):
                  state=state,order=o.get('no',0),channel=o.get('channel',''),amount=amount,region=o.get('region',0),
                  rank=result.get('rank',0),day=day(now))
         w['events']=([row]+w['events'])[:45]
-        trace=dict(id=secrets.token_hex(16),seq=w['rev'],at=now,task=task,compute=round((time.perf_counter()-started)*1000,2))
+        trace=trace_row(w,prior,o,row,task,now,(time.perf_counter()-started)*1000)
         w['traces']=([trace]+w['traces'])[:32]
         result.update(seq=w['rev'],trace=trace['id'])
         changes.extend([put(MAIN,prior,w),put(EVENT+str(w['rev']),{},row)])

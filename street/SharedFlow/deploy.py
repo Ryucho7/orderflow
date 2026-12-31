@@ -17,7 +17,7 @@ from infra import HERE, REGION, NAME, TAGS, account, client, check, role, table,
 def bundle():
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w') as out:
-        for name in ['edge.py','ledger.py','power.py','stream.py','meter.py','operations.py','payflow.py','city.py','citylab.py']:
+        for name in ['edge.py','ledger.py','power.py','stream.py','meter.py','operations.py','payflow.py','city.py','citylab.py','evolve.py','partner.py']:
             path=HERE/name
             check(path.is_file() and not path.is_symlink())
             body=path.read_text(encoding='utf8').encode()
