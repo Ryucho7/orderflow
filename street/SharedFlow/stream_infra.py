@@ -88,7 +88,7 @@ def build(name):
     target=OUT/('release-'+str(time.time_ns()))
     target.mkdir()
     subprocess.run(['javac','--release','21','-proc:none','-encoding','UTF-8','-cp',str(LIB/'*'),
-                    '-d',str(target),str(runtime/'StreamLab.java'),str(runtime/'PayPipe.java')],check=True)
+                    '-d',str(target),str(runtime/'StreamLab.java'),str(runtime/'PayPipe.java'),str(runtime/'CityPipe.java')],check=True)
     digest=hashlib.sha256((OUT/'libs.zip').read_bytes()).hexdigest()
     check(client('s3').head_object(Bucket=name,Key='libs.zip')['Metadata']['sha256']==digest)
     with zipfile.ZipFile(OUT/'runtime.zip','w',compression=zipfile.ZIP_DEFLATED) as out:

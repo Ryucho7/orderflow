@@ -1,5 +1,10 @@
 """공동 매장 전용 Lambda, HTTPS, WSS와 기동 제한을 배포한다. 기존 운영실의 별칭은 건드리지 않는다."""
 import argparse
+import os
+import sys
+import subprocess
+import tempfile
+from pathlib import Path
 import base64
 import hashlib
 import io
@@ -12,12 +17,22 @@ from infra import HERE, REGION, NAME, TAGS, account, client, check, role, table,
 def bundle():
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w') as out:
-        for name in ['edge.py','ledger.py','power.py','stream.py','meter.py','operations.py','payflow.py']:
+        for name in ['edge.py','ledger.py','power.py','stream.py','meter.py','operations.py','payflow.py','city.py','citylab.py']:
             path=HERE/name
             check(path.is_file() and not path.is_symlink())
             body=path.read_text(encoding='utf8').encode()
             compile(body,name,'exec')
             out.writestr(zipfile.ZipInfo(name),body,compress_type=zipfile.ZIP_DEFLATED)
+        # 검증한 순수 Python JWT 배포본만 Lambda 패키지에 포함한다.
+        wheel=Path(os.environ.get('STREAM_OUT',tempfile.gettempdir()))/'PyJWT-2.10.1-py3-none-any.whl'
+        if not wheel.exists():
+            subprocess.run([sys.executable,'-m','pip','download','--no-deps','--only-binary=:all:',
+                            '--dest',str(wheel.parent),'PyJWT==2.10.1'],check=True)
+        check(hashlib.sha256(wheel.read_bytes()).hexdigest()=='dcdd193e30abefd5debf142f9adfcdd2b58004e644f25406ffaebd50bd98dacb')
+        with zipfile.ZipFile(wheel) as package:
+            for entry in sorted(package.namelist()):
+                if entry.startswith('jwt/') and entry.endswith('.py') or entry.endswith('/LICENSE'):
+                    out.writestr(zipfile.ZipInfo(entry),package.read(entry),compress_type=zipfile.ZIP_DEFLATED)
     return data.getvalue()
 
 

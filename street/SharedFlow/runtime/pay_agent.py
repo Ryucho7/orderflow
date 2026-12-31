@@ -19,13 +19,20 @@ def poll():
     cursor=root/'pay-seq'
     seq=int(cursor.read_text()) if cursor.exists() else 0
     ids=['flow:lease',BASE+'race']+[BASE+str(seq+i) for i in range(1,13)]
-    req={TABLE:{'Keys':[key(x) for x in ids],'ConsistentRead':True}}
+    city=root/'city-seq'
+    mark=int(city.read_text()) if city.exists() else 0
+    names=['flow:batch:city:'+str(mark+i) for i in range(1,13)]
+    req={TABLE:{'Keys':[key(x) for x in ids+names],'ConsistentRead':True}}
     rows=aws('batch-get-item','--request-items',json.dumps(req))['Responses'][TABLE]
     docs={v['id']['S']:v['doc']['S'] for v in rows}
     lease=json.loads(docs['flow:lease'])
     now=int(time.time()*1000)
     if min(lease['until'],lease['hard'])<=now:
         return False
+    for i,name in enumerate(names,mark+1):
+        if name not in docs:
+            break
+        save('city-'+str(i)+'.json',docs[name])
     for i,name in enumerate(ids[2:],seq+1):
         if name not in docs:
             break

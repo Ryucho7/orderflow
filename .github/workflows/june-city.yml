@@ -1,0 +1,73 @@
+# AWS 권한 없이 일회성 러너에서 실제 CDC·추적·롤링 배포를 재현한다.
+name: June City · 검증 실습
+on:
+  push:
+    branches: [main]
+    paths: ['street/SharedFlow/**', '.github/workflows/june-city.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: street/SharedFlow
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 공개 모의 거래와 기존 공동 주문 계약
+        run: |
+          python -m pip install -q boto3 PyJWT==2.10.1
+          python -B -m unittest discover
+  cdc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 변경분 복제와 Grafana LGTM 추적 확인
+        run: |
+          cd cityops
+          export JUNE_TEST_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$JUNE_TEST_PASSWORD"
+          trap 'docker compose down --volumes' EXIT
+          docker compose up -d
+          python -m pip install -q -r requirements.txt
+          curl -fsS --retry 25 --retry-delay 3 --retry-all-errors http://127.0.0.1:25486/ >/dev/null
+          curl -fsS --retry 25 --retry-delay 3 --retry-all-errors http://127.0.0.1:25489/ready
+          python -B verify.py
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 예측 서비스 확장, Pod 복구 및 준비 실패 롤백
+        run: |
+          cd cityops
+          curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.29.0/kind-linux-amd64 -o kind
+          echo 'c72eda46430f065fb45c5f70e7c957cc9209402ef309294821978677c8fb3284  kind' | sha256sum -c -
+          chmod +x kind
+          ./kind create cluster --name june7087 --image kindest/node:v1.33.1 --wait 100s
+          trap './kind delete cluster --name june7087' EXIT
+          kubectl create configmap june-model --from-file=../ledger.py --from-file=../citylab.py --from-file=serve.py
+          kubectl apply -f deployment.yaml
+          d=deployment/june-forecast
+          kubectl rollout status "$d" --timeout=150s
+          kubectl scale "$d" --replicas=3
+          kubectl rollout status "$d" --timeout=90s
+          kubectl delete pod "$(kubectl get pod -l app=june-forecast -o jsonpath='{.items[0].metadata.name}')"
+          kubectl rollout status "$d" --timeout=90s
+          kubectl exec "$d" -- python -c "import urllib.request;print(urllib.request.urlopen('http://june-forecast:8080/forecast',timeout=10).read())"
+          kubectl set env "$d" TEST_NOT_READY=1
+          sleep 10
+          kubectl get pods
+          test "$(kubectl get "$d" -o jsonpath='{.status.availableReplicas}')" = 3
+          kubectl rollout undo "$d"
+          kubectl rollout status "$d" --timeout=90s
+          kubectl get deploy

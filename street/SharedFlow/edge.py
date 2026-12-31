@@ -13,6 +13,7 @@ from botocore.exceptions import ClientError
 import ledger
 import operations
 import payflow
+import city
 import power
 import stream
 
@@ -189,9 +190,12 @@ def handler(event, context):
             require(op in ('join','beat'),'알림 연결 요청을 확인하세요.',400)
         else:
             require(route=='POST /square/v1' and headers.get('content-type','').split(';')[0]=='application/json'
-                    and op in ('state','act','analyze','keep','stream','ops','pay','payHook'),'지원하지 않는 경로입니다.',400)
+                    and op in ('state','act','analyze','keep','stream','ops','pay','payHook','city'),'지원하지 않는 경로입니다.',400)
         start=time.monotonic()
-        result=payflow.handle(DB,data) if op in ('pay','payHook') else board(op,data,cid)
+        if op=='city':
+            result=city.handle(DB,data)
+        else:
+            result=payflow.handle(DB,data) if op in ('pay','payHook') else board(op,data,cid)
         if cid and op=='join':
             send(cid,{'joined':True})
         if op=='state':

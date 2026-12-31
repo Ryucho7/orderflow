@@ -19,7 +19,7 @@ dependencies {
 }
 sourceSets.main.java {
     srcDirs = ['.']
-    include 'StreamLab.java'
+    include 'StreamLab.java','PayPipe.java','CityPipe.java'
 }
 tasks.withType(JavaCompile).configureEach {
     options.encoding='UTF-8'

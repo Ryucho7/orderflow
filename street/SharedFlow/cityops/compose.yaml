@@ -1,0 +1,38 @@
+# 운영 DB와 분리한 일회성 CDC와 추적 실습. 관리 포트는 로컬에서만 접근한다.
+services:
+  source:
+    image: postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    command: [postgres, -c, wal_level=logical]
+    environment:
+      POSTGRES_PASSWORD: ${JUNE_TEST_PASSWORD:?}
+    ports: ["127.0.0.1:25484:5432"]
+  broker:
+    image: apache/kafka@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092,HOST://127.0.0.1:25485
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx384m"
+    ports: ["127.0.0.1:25485:29092"]
+  change:
+    image: quay.io/debezium/connect@sha256:15bf1198757acca522d3e498decbbf7a3a1e20cbf353750fdc28fe18fec4b39d
+    depends_on: [source,broker]
+    ports: ["127.0.0.1:25486:8083"]
+    environment:
+      BOOTSTRAP_SERVERS: broker:9092
+      GROUP_ID: june84
+      CONFIG_STORAGE_TOPIC: city.config
+      OFFSET_STORAGE_TOPIC: city.offset
+      STATUS_STORAGE_TOPIC: city.status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      HEAP_OPTS: "-Xms128m -Xmx384m"
+  trace:
+    image: grafana/otel-lgtm@sha256:285219e5ae987dc22afe25823a8747c601a85358fee87c462230b3dfdd8b2f20
+    ports: ["127.0.0.1:25487:4318", "127.0.0.1:25488:3000", "127.0.0.1:25489:3200"]

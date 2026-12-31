@@ -1,0 +1,45 @@
+# 실습 전용 네임스페이스에 배포한다. 외부 공개 포트와 클러스터 권한이 없다.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: june-forecast
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: june-forecast}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {app: june-forecast}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: forecast
+        image: python:3.12-slim
+        imagePullPolicy: IfNotPresent
+        command: [python, -B, /app/serve.py]
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {cpu: 200m, memory: 96Mi}
+        readinessProbe:
+          httpGet: {port: 8080, path: /ready}
+          periodSeconds: 2
+        volumeMounts: [{name: model, mountPath: /app}]
+      volumes:
+      - name: model
+        configMap: {name: june-model}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: june-forecast
+spec:
+  selector: {app: june-forecast}
+  ports: [{port: 8080, targetPort: 8080}]

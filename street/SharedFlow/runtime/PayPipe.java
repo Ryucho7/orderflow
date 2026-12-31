@@ -35,9 +35,9 @@ public final class PayPipe {
         public void cancel(){running=false;}
         public void run(SourceContext<String> ctx)throws Exception{
             try(var c=consumer()){
-                c.assign(List.of(PART));c.seekToBeginning(List.of(PART));
+                c.assign(List.of(PART,CityPipe.CITY));c.seekToBeginning(List.of(PART,CityPipe.CITY));
                 while(running)for(var r:c.poll(Duration.ofMillis(300))){
-                    ctx.collect(r.value());position.set(r.offset()+1);
+                    ctx.collect(r.value());if(PAY.equals(r.topic()))position.set(r.offset()+1);
                 }
             }
         }
@@ -50,6 +50,7 @@ public final class PayPipe {
         public void close()throws Exception{if(connection!=null)connection.close();}
         public void invoke(String raw,Context context)throws Exception{
             var e=JSON.readTree(raw);
+            if(e.has("occurred")){CityPipe.apply(connection,e);return;}
             var f=e.path("signals");
             int score=(f.path(0).asInt()>=4?35:0)+(f.path(1).asInt()>=50?30:0)
                 +(f.path(2).asInt()>=50000?55:0)+(f.path(3).asInt()>=3?30:0)+(f.path(4).asInt()>=3?45:0);
@@ -179,7 +180,7 @@ public final class PayPipe {
             var worker=factory.newWorker(WORK);
             worker.registerWorkflowImplementationTypes(AuditFlow.class);
             worker.registerActivitiesImplementations(new Verify());factory.start();
-            producer.partitionsFor(PAY);
+            producer.partitionsFor(PAY);producer.partitionsFor(CityPipe.CITY.topic());
             var env=StreamExecutionEnvironment.createLocalEnvironment(1);
             env.getConfig().disableClosureCleaner();
             env.addSource(new Source()).name("PayFlow Kafka").addSink(new Project()).name("위험도와 차변 대변 대사");
@@ -195,6 +196,8 @@ public final class PayPipe {
                 var status=job.getJobStatus().get(6,TimeUnit.SECONDS);
                 if(status.isGloballyTerminalState())throw new IllegalStateException();
                 var result=JSON.createObjectNode().put("at",now()).put("flink",status.name()).put("position",position.get()).put("seq",seq);
+                CityPipe.send(producer);
+                result.set("city",CityPipe.status(sql));
                 var rows=result.putArray("rows");
                 try(var r=sql.executeQuery("SELECT seq,kind,score,checked FROM pay_events ORDER BY seq DESC LIMIT 12")){
                     while(r.next())rows.addObject().put("seq",r.getLong(1)).put("kind",r.getString(2)).put("score",r.getInt(3)).put("checked",r.getLong(4));

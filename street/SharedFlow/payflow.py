@@ -133,9 +133,10 @@ def approve(w,b,params,now):
         w['coupon']=False
 
 
-def refund(w,b,value,now):
+def refund(w,b,value,now,city_order=False):
     """누적 기준으로 비례 환불해 여러 번 나눠도 전액 취소 시 수수료와 포인트가 정확히 돌아온다."""
     require(b.get('auth') and b['state'] in ('paid','partial'),'환불할 수 없는 상태입니다.')
+    require(city_order or not b.get('source','').startswith('city-'),'June City 주문판에서 접수 전 취소하세요.')
     price=b['price']
     amount(value,price-b['refund'])
     prev=b['refund']
