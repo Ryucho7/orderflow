@@ -88,3 +88,18 @@
 [submodule "smart-city/CrowdFlow"]
 	path = smart-city/CrowdFlow
 	url = https://github.com/Ryucho7/crowdflow.git
+[submodule "finance/BankFlow"]
+	path = finance/BankFlow
+	url = https://github.com/Ryucho7/bankflow.git
+[submodule "finance/TransferFlow"]
+	path = finance/TransferFlow
+	url = https://github.com/Ryucho7/transferflow.git
+[submodule "finance/WalletFlow"]
+	path = finance/WalletFlow
+	url = https://github.com/Ryucho7/walletflow.git
+[submodule "finance/ClearingFlow"]
+	path = finance/ClearingFlow
+	url = https://github.com/Ryucho7/clearingflow.git
+[submodule "finance/RiskFlow"]
+	path = finance/RiskFlow
+	url = https://github.com/Ryucho7/riskflow.git

@@ -1,0 +1,28 @@
+# 신규 서비스 다섯 개의 고정 커밋과 공개 계산 코드를 함께 검증한다.
+name: Verify Finance
+on:
+  push:
+    branches: [main]
+    paths: ['.gitmodules', 'finance/**', '.github/workflows/finance.yml']
+  pull_request:
+    paths: ['.gitmodules', 'finance/**', '.github/workflows/finance.yml']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: 배포 코드와 학습 문서 대조
+        working-directory: finance
+        run: |
+          python3 package.py
+          python3 verify.py
+          python3 scenarios.py
+          python3 publish.py "$RUNNER_TEMP/lessons.json"
+          python3 -m py_compile deploy.py integration.py
+          DC_OUT="$RUNNER_TEMP" FIN_PASS=dummy docker compose config --quiet

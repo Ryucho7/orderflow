@@ -1,0 +1,66 @@
+# 실제 결제·예매 연결이나 호스트 포트 공개 없이 합성 사례만 실행한다.
+x-java: &java
+  image: eclipse-temurin:21-jre-jammy
+  environment:
+    JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx240m
+    SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
+    SPRING_DATASOURCE_USERNAME: postgres
+    SPRING_DATASOURCE_PASSWORD: ${FIN_PASS:?}
+  depends_on:
+    db: {condition: service_healthy}
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment: {POSTGRES_PASSWORD: "${FIN_PASS:?}"}
+    volumes: ["./init.sql:/docker-entrypoint-initdb.d/z-init.sql:ro"]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
+      interval: 2s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+  bank:
+    <<: *java
+    command: ["java","-cp","/app/*","flow.BankLab"]
+    volumes: ["${DC_OUT:?}/BankFlow/install/BankFlow/lib:/app:ro"]
+  clearing:
+    <<: *java
+    profiles: [check]
+    entrypoint: ["java","-cp","/app/*","flow.ClearingLab"]
+    volumes: ["${DC_OUT:?}/ClearingFlow/install/ClearingFlow/lib:/app:ro"]
+  broker:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xmx320m -Xms128m"
+    healthcheck:
+      test: ["CMD-SHELL","/opt/kafka/bin/kafka-topics.sh --bootstrap-server broker:9092 --list >/dev/null"]
+      interval: 5s
+      retries: 20
+  check:
+    image: ryucho7-finance:1
+    build: ./image
+    profiles: [check]
+    depends_on:
+      broker: {condition: service_healthy}
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+      bank: {condition: service_started}
+    command: ["python","-u","/lab/integration.py"]
+    environment:
+      FIN_PASS: ${FIN_PASS:?}
+      PYTHONPATH: /bank:/transfer:/wallet:/clearing:/risk
+    volumes:
+      - ./integration.py:/lab/integration.py:ro
+      - ${FIN_PROJECTS:-.}/BankFlow/src:/bank:ro
+      - ${FIN_PROJECTS:-.}/TransferFlow/src:/transfer:ro
+      - ${FIN_PROJECTS:-.}/WalletFlow/src:/wallet:ro
+      - ${FIN_PROJECTS:-.}/ClearingFlow/src:/clearing:ro
+      - ${FIN_PROJECTS:-.}/RiskFlow/src:/risk:ro
