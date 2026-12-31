@@ -18,9 +18,12 @@ let html=read(path.join(web,'index.html'))
  .replace('</footer>','<button id="new" type="button">새 체험</button></footer>')
  .replace('빌드에 사용한 Java와 SQL','공개 함수와 로컬 프로젝트 원문')
  .replace('이 탭의 구현 원문입니다.','CityHandler와 CityDb는 공개판입니다. 쿠폰과 검색은 전용 SQLite 로직을 사용하며 HTTP 장애는 모의 판정합니다.');
+// 기존 탭 선택과 학습 경로를 함께 바꾼다. 장부 번호는 링크에 넣지 않는다.
+html=html.replace('<a class="street"', '<a id="learnGuide" href="sync/guide.html">학습<span> 가이드</span></a><a id="learnInterview" href="interview.html?project=sync">면접<span> 연습</span></a><a class="street"')
+ .replace('소스와 검증 기록 ↗</a>','소스와 검증 기록 ↗</a> · <a href="guide.html">전체 학습 목차</a>');
 write('index.html',html);
 write('city.css',read(path.join(web,'city.css')).replace('url(PretendardVariable.woff2)','url(../PretendardVariable.woff2)')+
- '\n.notice{margin:-6px 0 17px}.notice a{text-decoration:underline;color:var(--green)} #retry{margin-bottom:12px} [hidden]{display:none!important}\n');
+ '\n.notice{margin:-6px 0 17px}.notice a{text-decoration:underline;color:var(--green)} #retry{margin-bottom:12px} #learnGuide{margin-left:auto} .bar .street{margin-left:0}.bar a{line-height:48px;min-width:48px;text-align:center}.bar a span{font:inherit;color:inherit}@media(max-width:600px){.bar a:not(.brand){font-size:14px}.bar{gap:8px}.bar .street{font-size:13px}}@media(max-width:350px){.bar .brand{font-size:19px}.bar{gap:5px}} [hidden]{display:none!important}\n');
 let js=read(path.join(web,'app.js'));
 function cut(from,to,replace){
  const a=js.indexOf(from),b=js.indexOf(to,a+1);assert(a>=0&&b>a,from);js=js.slice(0,a)+replace+js.slice(b);
@@ -42,6 +45,7 @@ js=js.replace('render();sources();if(page===','render();sources();if(data&&page=
  .replace('4초 간격으로 후보의 HTTP 응답을 검사합니다.','후보 슬롯의 정상과 장애 응답을 요청 안에서 모의 검사합니다.')
  .replace('로컬 장부','체험 장부');
 assert(!/127\.0\.0\.1|WebSocket|\/api\/v1|snapshot\/street/.test(js+html));
+js=js.replace(" $('#title').textContent=pages[page][0]", " $('#learnGuide').href=page+'/guide.html';$('#learnInterview').href='interview.html?project='+page;\n $('#title').textContent=pages[page][0]");
 write('app.js',js);
 for(const name of ['SyncFlow','StockFlow','TrafficFlow','SearchFlow','DeployFlow','Operations','CityHandler','CityDb']){
  const module=name.startsWith('City')?'public':name==='Operations'?'HQ':name;

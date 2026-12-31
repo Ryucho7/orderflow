@@ -4,6 +4,8 @@
 
 [3D 운영실 열기](https://ryucho7.github.io/flow-city/) · [재고와 발주](https://ryucho7.github.io/flow-city/#stock) · [선착순 쿠폰](https://ryucho7.github.io/flow-city/#traffic) · [상품 검색](https://ryucho7.github.io/flow-city/#search) · [배포 실험](https://ryucho7.github.io/flow-city/#deploy)
 
+[다섯 프로젝트 60단계 학습 가이드](https://ryucho7.github.io/flow-city/guide.html) · [면접 질문과 답변 120개](https://ryucho7.github.io/flow-city/interview.html) · [학습 원고](학습/)
+
 1. 부산점에서 **연결 끊기**를 누르고 본사 가격을 4,000원에서 4,500원으로 바꿉니다.
 2. 아메리카노 한 잔을 판매한 뒤 **응답 유실**을 누릅니다. 본사 장부에 판매 한 건이 기록돼도 단말의 미확인 수량은 그대로 남습니다.
 3. **다시 연결**을 누릅니다. 매출은 4,000원이고 원두는 18g만 줄어듭니다. 개발자 모드에서 장부와 해당 Java 코드를 열어 확인하세요.
