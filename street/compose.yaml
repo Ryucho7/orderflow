@@ -14,84 +14,119 @@ x-java: &java
   command: ["java","-Xms48m","-Xmx256m","-XX:ActiveProcessorCount=2","-Dfile.encoding=UTF-8","-jar","/app.jar"]
   read_only: true
   tmpfs: [/tmp]
+# 읽기 전용 서비스는 환경 원본의 시크릿을 직접 받을 수 없다.
+# 네트워크 없는 도우미가 서비스별 tmpfs에 필요한 파일만 복사하고 마운트를 유지한다.
+x-key-volume: &keys
+  driver: local
+  driver_opts: {type: tmpfs, device: tmpfs, o: "size=64k,mode=0700"}
 services:
+  key-files:
+    image: postgres:17-alpine
+    network_mode: none
+    tmpfs: [/tmp]
+    secrets: [LINE_DB_KEY, LINE_KEY, ORDER_DB_KEY, LEGACY_DEMO, LEGACY_JWT, ORDER_KEY, FEED_KEY, BOOK_DB_KEY, BOOK_KEY, STORE_DB_KEY]
+    volumes:
+      - waiting-keys:/export/waiting
+      - orders-keys:/export/orders
+      - settlement-keys:/export/settlement
+      - store-keys:/export/store
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        cp /run/secrets/LINE_DB_KEY /export/waiting/STREET_PASSWORD
+        cp /run/secrets/LINE_KEY /export/waiting/street.key
+        cp /run/secrets/ORDER_DB_KEY /export/orders/DB_PASSWORD
+        cp /run/secrets/LEGACY_DEMO /export/orders/DEMO_KEY
+        cp /run/secrets/LEGACY_JWT /export/orders/JWT_SECRET
+        cp /run/secrets/ORDER_KEY /export/orders/street.key
+        cp /run/secrets/FEED_KEY /export/orders/street.feed-key
+        cp /run/secrets/BOOK_DB_KEY /export/settlement/SF_PASSWORD
+        cp /run/secrets/BOOK_KEY /export/settlement/street.key
+        cp /run/secrets/FEED_KEY /export/settlement/street.feed-key
+        cp /run/secrets/STORE_DB_KEY /export/store/STREET_PASSWORD
+        cp /run/secrets/LINE_KEY /export/store/street.wait-key
+        cp /run/secrets/ORDER_KEY /export/store/street.order-key
+        cp /run/secrets/BOOK_KEY /export/store/street.book-key
+        touch /tmp/ready
+        exec tail -f /dev/null
+    healthcheck:
+      test: ["CMD","test","-f","/tmp/ready"]
+      interval: 1s
+      retries: 15
   line-db:
     <<: *database
-    environment: {POSTGRES_DB: waiting, POSTGRES_USER: waiting, POSTGRES_PASSWORD: "${LINE_DB_KEY:?}"}
+    secrets: [LINE_DB_KEY]
+    environment: {POSTGRES_DB: waiting, POSTGRES_USER: waiting, POSTGRES_PASSWORD_FILE: /run/secrets/LINE_DB_KEY}
     volumes: [line-data:/var/lib/postgresql/data]
   store-db:
     <<: *database
-    environment: {POSTGRES_DB: store, POSTGRES_USER: store, POSTGRES_PASSWORD: "${STORE_DB_KEY:?}"}
+    secrets: [STORE_DB_KEY]
+    environment: {POSTGRES_DB: store, POSTGRES_USER: store, POSTGRES_PASSWORD_FILE: /run/secrets/STORE_DB_KEY}
     volumes: [store-data:/var/lib/postgresql/data]
   order-db:
     <<: *database
-    environment: {POSTGRES_DB: orderflow, POSTGRES_USER: orderflow, POSTGRES_PASSWORD: "${ORDER_DB_KEY:?}"}
+    secrets: [ORDER_DB_KEY]
+    environment: {POSTGRES_DB: orderflow, POSTGRES_USER: orderflow, POSTGRES_PASSWORD_FILE: /run/secrets/ORDER_DB_KEY}
     volumes: [order-data:/var/lib/postgresql/data]
   book-db:
     <<: *database
-    environment: {POSTGRES_DB: settlement, POSTGRES_USER: settlement, POSTGRES_PASSWORD: "${BOOK_DB_KEY:?}"}
+    secrets: [BOOK_DB_KEY]
+    environment: {POSTGRES_DB: settlement, POSTGRES_USER: settlement, POSTGRES_PASSWORD_FILE: /run/secrets/BOOK_DB_KEY}
     volumes: [book-data:/var/lib/postgresql/data]
   redis:
     image: redis:7-alpine
     command: ["redis-server","--save","","--appendonly","no"]
   waiting:
     <<: *java
-    depends_on: {line-db: {condition: service_healthy}}
-    volumes: ["${STREET_RUN}/waitingflow.jar:/app.jar:ro"]
+    depends_on: {key-files: {condition: service_healthy}, line-db: {condition: service_healthy}}
+    volumes: [waiting-keys:/run/secrets:ro, "${STREET_RUN}/waitingflow.jar:/app.jar:ro"]
     environment:
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       STREET_BIND: 0.0.0.0
       STREET_DB: jdbc:postgresql://line-db:5432/waiting
-      STREET_PASSWORD: ${LINE_DB_KEY:?}
-      STREET_KEY: ${LINE_KEY:?}
   orders:
     <<: *java
-    depends_on: {order-db: {condition: service_healthy}, redis: {condition: service_started}}
-    volumes: ["${STREET_RUN}/orderflow.jar:/app.jar:ro"]
+    depends_on: {key-files: {condition: service_healthy}, order-db: {condition: service_healthy}, redis: {condition: service_started}}
+    volumes: [orders-keys:/run/secrets:ro, "${STREET_RUN}/orderflow.jar:/app.jar:ro"]
     environment:
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       DB_URL: jdbc:postgresql://order-db:5432/orderflow
-      DB_PASSWORD: ${ORDER_DB_KEY:?}
-      DEMO_KEY: ${LEGACY_DEMO:?}
-      JWT_SECRET: ${LEGACY_JWT:?}
       REDIS_HOST: redis
       BIND_ADDRESS: 0.0.0.0
       ORDERFLOW_WORKER_ENABLED: "false"
       STREET_ENABLED: "true"
-      STREET_KEY: ${ORDER_KEY:?}
-      STREET_FEED_KEY: ${FEED_KEY:?}
   settlement:
     <<: *java
-    depends_on: {book-db: {condition: service_healthy}, orders: {condition: service_started}}
-    volumes: ["${STREET_RUN}/settlementflow.jar:/app.jar:ro"]
+    depends_on: {key-files: {condition: service_healthy}, book-db: {condition: service_healthy}, orders: {condition: service_started}}
+    volumes: [settlement-keys:/run/secrets:ro, "${STREET_RUN}/settlementflow.jar:/app.jar:ro"]
     environment:
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       SF_BIND: 0.0.0.0
       SF_JDBC: jdbc:postgresql://book-db:5432/settlement
-      SF_PASSWORD: ${BOOK_DB_KEY:?}
       SF_AUTO: "false"
       SF_ROWS: 100
       STREET_ENABLED: "true"
-      STREET_KEY: ${BOOK_KEY:?}
-      STREET_FEED_KEY: ${FEED_KEY:?}
       STREET_ORDERS: http://orders:8080
   store:
     <<: *java
     # 내부망에만 연결하면 Docker Desktop이 루프백 포트를 게시하지 않는다.
     networks: [default, front]
     depends_on:
+      key-files: {condition: service_healthy}
       store-db: {condition: service_healthy}
       waiting: {condition: service_started}
       orders: {condition: service_started}
       settlement: {condition: service_started}
     volumes:
+      - store-keys:/run/secrets:ro
       - "${STREET_RUN}/storeflow.jar:/app.jar:ro"
       - "${STREET_RUN}/web:/web:ro"
     ports: ["127.0.0.1:${STREET_PORT}:4188"]
     environment:
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       STREET_BIND: 0.0.0.0
       STREET_DB: jdbc:postgresql://store-db:5432/store
-      STREET_PASSWORD: ${STORE_DB_KEY:?}
-      STREET_WAIT_KEY: ${LINE_KEY:?}
-      STREET_ORDER_KEY: ${ORDER_KEY:?}
-      STREET_BOOK_KEY: ${BOOK_KEY:?}
       STREET_WAITING: http://waiting:4189
       STREET_ORDERS: http://orders:8080
       STREET_SETTLEMENT: http://settlement:18160
@@ -100,6 +135,10 @@ services:
       STREET_WEB: /web
       SPRING_WEB_RESOURCES_STATIC_LOCATIONS: file:/web/static/
 volumes:
+  waiting-keys: *keys
+  orders-keys: *keys
+  settlement-keys: *keys
+  store-keys: *keys
   line-data:
   store-data:
   order-data:
@@ -108,3 +147,26 @@ networks:
   front: {}
   default:
     internal: true
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  LINE_DB_KEY:
+    environment: ${LINE_DB_KEY:+LINE_DB_KEY}
+  LINE_KEY:
+    environment: ${LINE_KEY:+LINE_KEY}
+  ORDER_DB_KEY:
+    environment: ${ORDER_DB_KEY:+ORDER_DB_KEY}
+  LEGACY_DEMO:
+    environment: ${LEGACY_DEMO:+LEGACY_DEMO}
+  LEGACY_JWT:
+    environment: ${LEGACY_JWT:+LEGACY_JWT}
+  ORDER_KEY:
+    environment: ${ORDER_KEY:+ORDER_KEY}
+  FEED_KEY:
+    environment: ${FEED_KEY:+FEED_KEY}
+  BOOK_DB_KEY:
+    environment: ${BOOK_DB_KEY:+BOOK_DB_KEY}
+  BOOK_KEY:
+    environment: ${BOOK_KEY:+BOOK_KEY}
+  STORE_DB_KEY:
+    environment: ${STORE_DB_KEY:+STORE_DB_KEY}

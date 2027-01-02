@@ -30,7 +30,7 @@ services:
       # 브로커의 대기 시간이 POS 재전송 타이머를 막지 않게 별도 스레드를 확보한다.
       SPRING_TASK_SCHEDULING_POOL_SIZE: 3
       LEDGER_URL: http://ledger:8080
-      LEDGER_KEY: ${LEDGER_KEY:?Set LEDGER_KEY}
+    secrets: [LEDGER_KEY]
   # 외부 포트가 없는 단일 노드 KRaft 실습이다. 운영 복제·암호화 설정과 구분한다.
   broker:
     image: apache/kafka:3.9.1
@@ -55,10 +55,11 @@ services:
       retries: 12
   ledger-db:
     image: postgres:17-alpine
+    secrets: [LEDGER_PASSWORD]
     environment:
       POSTGRES_DB: ledger
       POSTGRES_USER: ledger
-      POSTGRES_PASSWORD: ${LEDGER_PASSWORD:?Set LEDGER_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/LEDGER_PASSWORD
     volumes:
       - receipts:/var/lib/postgresql/data
     healthcheck:
@@ -70,12 +71,12 @@ services:
     build:
       context: ./ledger
       target: monitored
+    secrets: [{source: LEDGER_KEY, target: LEDGER_KEY}, {source: LEDGER_PASSWORD, target: LEDGER_PASSWORD}]
     environment:
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       <<: *observe
       OTEL_SERVICE_NAME: ledger
       SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
-      LEDGER_KEY: ${LEDGER_KEY:?Set LEDGER_KEY}
-      LEDGER_PASSWORD: ${LEDGER_PASSWORD:?Set LEDGER_PASSWORD}
     depends_on:
       broker:
         condition: service_healthy
@@ -89,3 +90,10 @@ services:
 volumes:
   kafka-data:
   receipts:
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  LEDGER_KEY:
+    environment: ${LEDGER_KEY:+LEDGER_KEY}
+  LEDGER_PASSWORD:
+    environment: ${LEDGER_PASSWORD:+LEDGER_PASSWORD}

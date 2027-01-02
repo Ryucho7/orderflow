@@ -23,12 +23,22 @@ public final class TenantFlow {
     final TransactionTemplate tx;
     final StreetOrders orders;
 
+    /** Compose가 마운트한 파일을 우선하고 직접 실행 환경은 기존 값을 읽는다. */
+    static String password(){
+        var file=java.nio.file.Path.of("/run/secrets/LAB_PASSWORD");
+        try {
+            return java.nio.file.Files.exists(file) ? java.nio.file.Files.readString(file) : System.getenv("LAB_PASSWORD");
+        } catch(java.io.IOException failure) {
+            throw new IllegalStateException("운영 실습 DB 설정 읽기 실패",failure);
+        }
+    }
+
     TenantFlow(int shop){
         this.shop=shop;
         var config=new HikariConfig();
         config.setJdbcUrl(url(shop));
         config.setUsername("lab");
-        config.setPassword(System.getenv("LAB_PASSWORD"));
+        config.setPassword(password());
         config.setMaximumPoolSize(7);
         config.setConnectionTimeout(3000);
         var source=new HikariDataSource(config);

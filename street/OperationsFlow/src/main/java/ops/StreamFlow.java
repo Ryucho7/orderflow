@@ -146,7 +146,7 @@ public class StreamFlow {
         @Override public void invoke(String payload,Context ctx)throws Exception{
             String[] f=payload.split(",");
             int shop=Integer.parseInt(f[0]);
-            if(connections[shop]==null)connections[shop]=DriverManager.getConnection(TenantFlow.url(shop),"lab",System.getenv("LAB_PASSWORD"));
+            if(connections[shop]==null)connections[shop]=DriverManager.getConnection(TenantFlow.url(shop),"lab",TenantFlow.password());
             // 이벤트 원장과 분별 집계가 함께 커밋된다. 재시작 중 기존 집계가 줄어들지 않도록 한다.
             try(var stmt=connections[shop].prepareStatement("""
                     with record as (insert into observed values(?,?,?,?,?) on conflict do nothing)

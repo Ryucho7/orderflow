@@ -3,8 +3,9 @@ services:
   source:
     image: postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     command: [postgres, -c, wal_level=logical]
+    secrets: [JUNE_TEST_PASSWORD]
     environment:
-      POSTGRES_PASSWORD: ${JUNE_TEST_PASSWORD:?}
+      POSTGRES_PASSWORD_FILE: /run/secrets/JUNE_TEST_PASSWORD
     ports: ["127.0.0.1:25484:5432"]
   broker:
     image: apache/kafka@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed
@@ -36,3 +37,8 @@ services:
   trace:
     image: grafana/otel-lgtm@sha256:285219e5ae987dc22afe25823a8747c601a85358fee87c462230b3dfdd8b2f20
     ports: ["127.0.0.1:25487:4318", "127.0.0.1:25488:3000", "127.0.0.1:25489:3200"]
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  JUNE_TEST_PASSWORD:
+    environment: ${JUNE_TEST_PASSWORD:+JUNE_TEST_PASSWORD}

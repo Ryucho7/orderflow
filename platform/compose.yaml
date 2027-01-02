@@ -3,7 +3,7 @@ name: ryucho7-center
 x-boot: &boot
   SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
   SPRING_DATASOURCE_USERNAME: postgres
-  SPRING_DATASOURCE_PASSWORD: ${DC_PASS:?}
+  SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
   SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
   SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET: earliest
   SPRING_KAFKA_CONSUMER_PROPERTIES_ALLOW_AUTO_CREATE_TOPICS: "false"
@@ -12,6 +12,7 @@ x-boot: &boot
   OTEL_METRIC_EXPORT_INTERVAL: "10000"
   JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx256m -javaagent:/otel/otel.jar
 x-event: &event
+  secrets: [{source: DC_PASS, target: spring.datasource.password}]
   image: eclipse-temurin:21-jre-alpine
   volumes: ["${DC_OUT}/EventFlow/runtime:/app:ro","${DC_OUT}/center/agent:/otel:ro"]
   command: ["java","-cp","/app:/app/*","flow.EventLab"]
@@ -22,7 +23,8 @@ services:
   db:
     image: postgres:17-alpine
     command: ["postgres","-c","wal_level=logical"]
-    environment: {POSTGRES_PASSWORD: "${DC_PASS:?}"}
+    secrets: [DC_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/DC_PASS}
     volumes: ["./init.sql:/docker-entrypoint-initdb.d/orders.sql:ro"]
     healthcheck:
       test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
@@ -71,20 +73,35 @@ services:
   setup:
     image: python:3.12-slim
     depends_on: [connect, db, topics]
-    environment: {DC_PASS: "${DC_PASS:?}"}
+    secrets: [DC_PASS]
     volumes: ["./connector.py:/setup.py:ro"]
     command: ["python","-B","/setup.py"]
   mq:
     image: rabbitmq:4.1-alpine
+    secrets: [DC_PASS]
+    # Erlang 바이너리 문법으로 설정해 특수문자를 해석하거나 셸에 노출하지 않는다.
+    tmpfs: [/run/rabbit]
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        umask 077
+        test -s /run/secrets/DC_PASS
+        { printf '[{rabbit,[{default_pass,<<'
+          od -An -v -tu1 /run/secrets/DC_PASS | awk '{for(i=1;i<=NF;i++) {printf "%s%s",sep,$$i; sep=","}}'
+          printf '>>}]}].'
+        } > /run/rabbit/advanced.config
+        chown rabbitmq /run/rabbit/advanced.config
+        exec docker-entrypoint.sh rabbitmq-server
     environment:
       RABBITMQ_DEFAULT_USER: lab
-      RABBITMQ_DEFAULT_PASS: ${DC_PASS:?}
+      RABBITMQ_ADVANCED_CONFIG_FILE: /run/rabbit/advanced.config
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
   analytics:
     image: clickhouse/clickhouse-server:25.3-alpine
+    secrets: [DC_PASS]
     environment:
       CLICKHOUSE_USER: lab
-      CLICKHOUSE_PASSWORD: ${DC_PASS:?}
+      CLICKHOUSE_PASSWORD_FILE: /run/secrets/DC_PASS
   lgtm:
     image: grafana/otel-lgtm:0.11.5
     ports: ["127.0.0.1:4391:3000"]
@@ -96,6 +113,9 @@ services:
     environment: {<<: *boot, OTEL_SERVICE_NAME: event-b}
   notify:
     <<: *event
+    secrets:
+      - {source: DC_PASS, target: spring.datasource.password}
+      - {source: DC_PASS, target: spring.rabbitmq.password}
     volumes: ["${DC_OUT}/NotifyFlow/runtime:/app:ro","${DC_OUT}/center/agent:/otel:ro"]
     command: ["java","-cp","/app:/app/*","flow.NotifyLab"]
     environment:
@@ -103,10 +123,10 @@ services:
       OTEL_SERVICE_NAME: notify
       SPRING_RABBITMQ_HOST: mq
       SPRING_RABBITMQ_USERNAME: lab
-      SPRING_RABBITMQ_PASSWORD: ${DC_PASS:?}
       SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
   gateway:
     <<: *event
+    secrets: [CAFE_KEY, BISTRO_KEY, {source: DC_PASS, target: spring.datasource.password}]
     ports: ["127.0.0.1:4390:8080"]
     volumes: ["${DC_OUT}/GatewayFlow/runtime:/app:ro","${DC_OUT}/center/agent:/otel:ro"]
     command: ["java","-cp","/app:/app/*","flow.GatewayLab"]
@@ -114,8 +134,6 @@ services:
       <<: *boot
       OTEL_SERVICE_NAME: gateway
       SPRING_DATA_REDIS_HOST: redis
-      CAFE_KEY: ${CAFE_KEY:?}
-      BISTRO_KEY: ${BISTRO_KEY:?}
   data:
     image: eclipse-temurin:21-jre-alpine
     depends_on:
@@ -123,9 +141,18 @@ services:
       setup: {condition: service_completed_successfully}
     volumes: ["${DC_OUT}/DataFlow/runtime:/app:ro"]
     command: ["java","-XX:ActiveProcessorCount=2","-Xmx220m","-cp","/app:/app/*","flow.DataLab"]
-    environment: {CLICKHOUSE_PASSWORD: "${DC_PASS:?}"}
+    secrets: [{source: DC_PASS, target: CLICKHOUSE_PASSWORD}]
   observe:
     image: eclipse-temurin:21-jre-alpine
     profiles: [probe]
     volumes: ["${DC_OUT}/ObserveFlow/runtime:/app:ro"]
     command: ["java","-cp","/app:/app/*","flow.ObserveLab"]
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  DC_PASS:
+    environment: ${DC_PASS:+DC_PASS}
+  CAFE_KEY:
+    environment: ${CAFE_KEY:+CAFE_KEY}
+  BISTRO_KEY:
+    environment: ${BISTRO_KEY:+BISTRO_KEY}

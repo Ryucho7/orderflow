@@ -1,11 +1,13 @@
 # 외부 포트를 열지 않고 매번 분리된 실습 네트워크를 만든다.
 x-app: &app
   image: eclipse-temurin:21-jre-jammy
+  secrets:
+    - {source: PLANT_PASS, target: spring.datasource.password}
   environment:
+    SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
     JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx220m
     SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
     SPRING_DATASOURCE_USERNAME: postgres
-    SPRING_DATASOURCE_PASSWORD: ${PLANT_PASS:?}
     SPRING_DATA_REDIS_HOST: redis
   depends_on:
     db: {condition: service_healthy}
@@ -13,7 +15,8 @@ x-app: &app
 services:
   db:
     image: timescale/timescaledb@sha256:753531ae62fe50d3c9c0820b495521fac46652da6b6f21de634ab081114a8f7b
-    environment: {POSTGRES_PASSWORD: "${PLANT_PASS:?}"}
+    secrets: [PLANT_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/PLANT_PASS}
     volumes: ["./init.sql:/docker-entrypoint-initdb.d/z-init.sql:ro"]
     healthcheck:
       test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
@@ -52,13 +55,18 @@ services:
       retries: 20
   grafana:
     image: grafana/grafana:12.0.2
+    # 데이터 원본 설정은 메모리에서만 만들고 비밀번호를 프로세스 환경으로 내보내지 않는다.
+    tmpfs: ["/etc/grafana/provisioning/datasources:uid=472,mode=0700"]
+    entrypoint: ["/bin/sh","/plant-source.sh"]
+    secrets: [PLANT_PASS]
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${PLANT_PASS:?}
+      # Grafana의 파일 제공자가 관리자 암호를 읽는다.
+      GF_SECURITY_ADMIN_PASSWORD: "$$__file{/run/secrets/PLANT_PASS}"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      PLANT_PASS: ${PLANT_PASS:?}
     volumes:
-      - ./monitor/source.yaml:/etc/grafana/provisioning/datasources/source.yaml:ro
+      - ./monitor/source.yaml:/plant-source.yaml:ro
+      - ./monitor/plant-source.sh:/plant-source.sh:ro
       - ./monitor/folder.yaml:/etc/grafana/provisioning/dashboards/folder.yaml:ro
       - ${PLANT_PROJECTS:-.}/EnergyFlow/monitor:/var/lib/plant:ro
   check:
@@ -69,8 +77,8 @@ services:
       broker: {condition: service_healthy}
       db: {condition: service_healthy}
     command: ["python","-u","/lab/integration.py"]
+    secrets: [PLANT_PASS]
     environment:
-      PLANT_PASS: ${PLANT_PASS:?}
       PYTHONPATH: /factory:/sensor:/quality:/maintenance:/energy
     volumes:
       - ./integration.py:/lab/integration.py:ro
@@ -79,3 +87,8 @@ services:
       - ${PLANT_PROJECTS:-.}/QualityFlow/src:/quality:ro
       - ${PLANT_PROJECTS:-.}/MaintenanceFlow/src:/maintenance:ro
       - ${PLANT_PROJECTS:-.}/EnergyFlow/src:/energy:ro
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  PLANT_PASS:
+    environment: ${PLANT_PASS:+PLANT_PASS}

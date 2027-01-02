@@ -1,7 +1,8 @@
 # 직원 포트 외에는 호스트에 게시하지 않는다. 기존 앱의 DB와 브로커를 사용하지 않는다.
 x-tenant: &tenant
   image: postgres:17-alpine
-  environment: {POSTGRES_DB: lab, POSTGRES_USER: lab, POSTGRES_PASSWORD: "${STORE_DB_KEY:?}"}
+  secrets: [STORE_DB_KEY]
+  environment: {POSTGRES_DB: lab, POSTGRES_USER: lab, POSTGRES_PASSWORD_FILE: /run/secrets/STORE_DB_KEY}
   healthcheck:
     test: ["CMD-SHELL","pg_isready -U lab"]
     interval: 3s
@@ -57,8 +58,8 @@ services:
       broker: {condition: service_started}
       redis: {condition: service_started}
       planner: {condition: service_started}
+    secrets: [{source: STORE_DB_KEY, target: LAB_PASSWORD}]
     environment:
-      LAB_PASSWORD: ${STORE_DB_KEY:?}
       TZ: Asia/Seoul
     volumes: ["${STREET_BUILD}/operations/build/install/operations/lib:/libops:ro"]
     command: ["java","-XX:ActiveProcessorCount=2","-Xmx640m","--add-opens=java.base/java.util=ALL-UNNAMED","--add-opens=java.base/java.lang=ALL-UNNAMED","-cp","/libops/*","ops.Operations"]

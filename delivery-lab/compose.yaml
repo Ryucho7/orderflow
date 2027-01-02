@@ -11,19 +11,19 @@ services:
       KC_LOG_LEVEL: warn
   roads:
     image: postgis/postgis:17-3.5
-    environment: {POSTGRES_PASSWORD: "${LAB_PASS:?}"}
+    secrets: [LAB_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/LAB_PASS}
   vectors:
     image: pgvector/pgvector:pg17
-    environment: {POSTGRES_PASSWORD: "${LAB_PASS:?}"}
+    secrets: [LAB_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/LAB_PASS}
   positions:
     image: redis:7-alpine
   api:
     build: ./image
     image: ryucho7-delivery-lab:1
     ports: ["127.0.0.1:4450:8000"]
-    environment:
-      LAB_PASS: ${LAB_PASS:?}
-      SESSION_KEY: ${SESSION_KEY:?}
+    secrets: [LAB_PASS, SESSION_KEY]
     volumes:
       - ./lab.py:/lab/lab.py:ro
       - ./runner.py:/lab/runner.py:ro
@@ -59,3 +59,10 @@ services:
     image: eclipse-temurin:21-jre-jammy
     volumes: ["${DC_OUT:?}/FraudFlow/install/FraudFlow/lib:/app:ro"]
     command: ["java","-XX:ActiveProcessorCount=2","-Xmx230m","-cp","/app/*","flow.RiskWorker"]
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  LAB_PASS:
+    environment: ${LAB_PASS:+LAB_PASS}
+  SESSION_KEY:
+    environment: ${SESSION_KEY:+SESSION_KEY}

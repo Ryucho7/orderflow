@@ -1,10 +1,17 @@
 """격리된 가상 마트에서 실제 저장소·메시지 전달과 재실행을 검사한다."""
+from pathlib import Path as SecretPath
 import os,asyncio,json,urllib.request as http,urllib.error,time
 from concurrent.futures import ThreadPoolExecutor
 import redis,psycopg
 from product import Catalog
 from cache import cached
 import bridge,socket_lab
+
+
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
 
 
 def request(url,body=None,method=None):
@@ -19,7 +26,7 @@ def request(url,body=None,method=None):
         raise
 
 
-with psycopg.connect(host="db",dbname="postgres",user="postgres",password=os.environ["MART_PASS"]) as db:
+with psycopg.connect(host="db",dbname="postgres",user="postgres",password=local_secret("MART_PASS")) as db:
     for item in Catalog().items:
         db.execute("insert into catalog values(%s,%s,%s,%s)",(item["code"],item["price"],1,item["option"]))
     db.commit()

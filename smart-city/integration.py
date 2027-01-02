@@ -1,4 +1,5 @@
 """실제 내부 어댑터의 동시성, 권한, 메시지 중복 및 위치 순서를 일회용 DB로 검증한다."""
+from pathlib import Path as SecretPath
 import base64,json,asyncio,time,uuid,os,socket
 import redis,psycopg
 from urllib.request import Request,urlopen
@@ -9,10 +10,16 @@ from geo import verify_geo
 from walk import walk
 
 
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
+
+
 def api(path,payload=None,role=None):
     headers={"Content-Type":"application/json"}
     if role:
-        secret=os.environ["ISSUE_PASS" if role=="issuer" else "GATE_PASS"]
+        secret=local_secret("ISSUE_PASS" if role=="issuer" else "GATE_PASS")
         headers["Authorization"]="Basic "+base64.b64encode((role+":"+secret).encode()).decode()
     req=Request("http://"+path,None if payload is None else json.dumps(payload).encode(),headers)
     try:
@@ -33,7 +40,7 @@ for host in ("parking","access"):
             time.sleep(1)
     else:
         raise RuntimeError(host)
-db=psycopg.connect(host="db",user="postgres",password=os.environ["SMART_PASS"],autocommit=True)
+db=psycopg.connect(host="db",user="postgres",password=local_secret("SMART_PASS"),autocommit=True)
 r=redis.Redis(host="redis")
 assert api("parking:8080/free")==1
 cars=[dict(id=str(uuid.uuid4()),minute=0,receipts=0) for _ in range(16)]

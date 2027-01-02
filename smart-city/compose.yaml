@@ -1,21 +1,24 @@
 # 외부 포트를 열지 않고 매번 분리된 실습 네트워크를 만든다.
 x-app: &app
   image: eclipse-temurin:21-jre-jammy
+  secrets:
+    - {source: SMART_PASS, target: spring.datasource.password}
+    - {source: ISSUE_PASS, target: issuer.key}
+    - {source: GATE_PASS, target: gate.key}
   environment:
+    SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
     JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx220m
     SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
     SPRING_DATASOURCE_USERNAME: postgres
-    SPRING_DATASOURCE_PASSWORD: ${SMART_PASS:?}
     SPRING_DATA_REDIS_HOST: redis
-    ISSUER_KEY: ${ISSUE_PASS:?}
-    GATE_KEY: ${GATE_PASS:?}
   depends_on:
     db: {condition: service_healthy}
     redis: {condition: service_started}
 services:
   db:
     image: postgis/postgis:17-3.5
-    environment: {POSTGRES_PASSWORD: "${SMART_PASS:?}"}
+    secrets: [SMART_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/SMART_PASS}
     volumes: ["./init.sql:/docker-entrypoint-initdb.d/z-init.sql:ro"]
     healthcheck:
       test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
@@ -56,10 +59,8 @@ services:
       broker: {condition: service_healthy}
       db: {condition: service_healthy}
     command: ["python","-u","/lab/integration.py"]
+    secrets: [SMART_PASS, ISSUE_PASS, GATE_PASS]
     environment:
-      SMART_PASS: ${SMART_PASS:?}
-      ISSUE_PASS: ${ISSUE_PASS:?}
-      GATE_PASS: ${GATE_PASS:?}
       PYTHONPATH: /parking:/charge:/transit:/access:/crowd
     volumes:
       - ./integration.py:/lab/integration.py:ro
@@ -68,3 +69,12 @@ services:
       - ${SMART_PROJECTS:-.}/TransitFlow/src:/transit:ro
       - ${SMART_PROJECTS:-.}/AccessFlow/src:/access:ro
       - ${SMART_PROJECTS:-.}/CrowdFlow/src:/crowd:ro
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  SMART_PASS:
+    environment: ${SMART_PASS:+SMART_PASS}
+  ISSUE_PASS:
+    environment: ${ISSUE_PASS:+ISSUE_PASS}
+  GATE_PASS:
+    environment: ${GATE_PASS:+GATE_PASS}

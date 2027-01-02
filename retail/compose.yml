@@ -1,17 +1,20 @@
 # 실제 결제·예매 연결이나 호스트 포트 공개 없이 합성 사례만 실행한다.
 x-java: &java
   image: eclipse-temurin:21-jre-jammy
+  secrets:
+    - {source: MART_PASS, target: spring.datasource.password}
   environment:
+    SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
     JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx240m
     SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
     SPRING_DATASOURCE_USERNAME: postgres
-    SPRING_DATASOURCE_PASSWORD: ${MART_PASS:?}
   depends_on:
     db: {condition: service_healthy}
 services:
   db:
     image: postgis/postgis:17-3.5
-    environment: {POSTGRES_PASSWORD: "${MART_PASS:?}"}
+    secrets: [MART_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/MART_PASS}
     volumes: ["./init.sql:/docker-entrypoint-initdb.d/z-init.sql:ro"]
     healthcheck:
       test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
@@ -70,8 +73,8 @@ services:
       mqtt: {condition: service_started}
       product: {condition: service_started}
     command: ["python","-u","/lab/integration.py"]
+    secrets: [MART_PASS]
     environment:
-      MART_PASS: ${MART_PASS:?}
       PYTHONPATH: /product:/pricing:/checkout:/fresh:/shelf
     volumes:
       - ./integration.py:/lab/integration.py:ro
@@ -80,3 +83,8 @@ services:
       - ${MART_PROJECTS:-.}/CheckoutFlow/src:/checkout:ro
       - ${MART_PROJECTS:-.}/FreshFlow/src:/fresh:ro
       - ${MART_PROJECTS:-.}/ShelfFlow/src:/shelf:ro
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  MART_PASS:
+    environment: ${MART_PASS:+MART_PASS}

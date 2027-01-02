@@ -1,4 +1,5 @@
 """매번 비어 있는 테스트망에서 원장의 이중 기록과 장애 복구, 대사를 확인한다."""
+from pathlib import Path as SecretPath
 from concurrent.futures import ThreadPoolExecutor
 import json,time,os,uuid,urllib.request,urllib.error
 import redis,psycopg
@@ -6,6 +7,12 @@ from atomic import verify
 from relay import replay
 from risk import classify
 from clearing import fee
+
+
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
 
 
 def api(body=None):
@@ -26,7 +33,7 @@ def tx(src,dst,amount):
     return dict(id=str(uuid.uuid4()),src=src,dst=dst,amount=amount)
 
 
-db=psycopg.connect(host="db",user="postgres",password=os.environ["FIN_PASS"],autocommit=True)
+db=psycopg.connect(host="db",user="postgres",password=local_secret("FIN_PASS"),autocommit=True)
 for _ in range(50):
     try:
         before=api()

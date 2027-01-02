@@ -3,9 +3,10 @@ name: franchise-local
 services:
   db:
     image: postgres:17-alpine
+    secrets: [DB_SECRET]
     environment:
       POSTGRES_DB: hq
-      POSTGRES_PASSWORD: ${DB_SECRET:?}
+      POSTGRES_PASSWORD_FILE: /run/secrets/DB_SECRET
     volumes: [pg:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres","-d","hq"]
@@ -48,8 +49,9 @@ services:
   hq:
     image: eclipse-temurin:21-jre-alpine
     command: ["java","-Xmx512m","-XX:ActiveProcessorCount=4","-jar","/app.jar"]
+    secrets: [{source: DB_SECRET, target: spring.datasource.password}]
     environment:
-      SPRING_DATASOURCE_PASSWORD: ${DB_SECRET:?}
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       FLOW_PORT: ${FLOW_PORT:-4288}
     volumes:
       - "${FLOW_JAR}:/app.jar:ro"
@@ -70,8 +72,10 @@ services:
   grafana:
     image: grafana/grafana:12.0.2
     ports: ["127.0.0.1:4289:3000"]
+    secrets: [GRAFANA_SECRET]
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_SECRET:?}
+      # Grafana의 파일 제공자가 관리자 암호를 읽는다.
+      GF_SECURITY_ADMIN_PASSWORD: "$$__file{/run/secrets/GRAFANA_SECRET}"
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     volumes:
@@ -93,3 +97,10 @@ volumes:
 # 실습용 내부 통신을 다른 컨테이너 네트워크와 분리한다.
 networks:
   default: {driver: bridge}
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  DB_SECRET:
+    environment: ${DB_SECRET:+DB_SECRET}
+  GRAFANA_SECRET:
+    environment: ${GRAFANA_SECRET:+GRAFANA_SECRET}

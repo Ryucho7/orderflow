@@ -11,7 +11,7 @@
 | `JWT_SECRET` | [로그인 토큰](../src/main/java/io/github/ryucho7/orderflow/adapter/web/AuthSessions.java)의 HS256 서명과 검증 | 신뢰할 수 있는 서명을 위조할 수 있다. JWT 본문은 서명해도 읽을 수 있다. |
 | `DB_PASSWORD`, `LEDGER_PASSWORD` | 주문·장부 DB 접속 | 해당 계정에 허용된 데이터를 읽거나 변경할 수 있다. |
 
-기본 [Compose 설정](../compose.yaml)은 DB 비밀번호와 데모 키를 외부에서 받는다. JWT 서명 키를 비우면 JWT 발급이 꺼진다. 설정한다면 Base64를 풀었을 때 32바이트 이상이어야 한다. Base64는 원본으로 되돌릴 수 있는 인코딩이다.
+기본 [Compose 설정](../compose.yaml)은 기존 호스트 입력을 받아 [파일로 전달한다](로컬_Docker_Compose_비밀키_관리.md). JWT 서명 키를 비우면 JWT 발급이 꺼진다. 설정한다면 Base64를 풀었을 때 32바이트 이상이어야 한다. Base64는 원본으로 되돌릴 수 있는 인코딩이다.
 
 주문 **멱등 키**는 재전송된 요청이 같은 주문인지 판단하는 식별자다. 인증은 따로 검사한다. 인증 키를 교체했다는 이유로 처리 결과가 불확실한 주문에 새 멱등 키를 발급하면 중복 주문이 생길 수 있다.
 

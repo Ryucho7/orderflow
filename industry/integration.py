@@ -1,4 +1,5 @@
 """합성 입고, 동시 출고, 발주 보상, 배차, 재현 학습과 그래프 탐색을 실제 서비스에서 대조한다."""
+from pathlib import Path as SecretPath
 import os,time,json,uuid,socket
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request,urlopen
@@ -9,7 +10,14 @@ from graph import verify
 from forecast import model
 from train import train
 
-password=os.environ["IND_PASS"]
+
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
+
+
+password=local_secret("IND_PASS")
 db=psycopg.connect(host="db",user="postgres",password=password,autocommit=True)
 one=lambda sql: db.execute(sql).fetchone()[0]
 

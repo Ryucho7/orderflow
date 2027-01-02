@@ -1,4 +1,5 @@
 """실제 어댑터를 네트워크 내부에서 대조한다. 응답 유실을 이유로 쓰기를 자동 반복하지 않는다."""
+from pathlib import Path as SecretPath
 import os,uuid,time,json,socket,base64
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
@@ -12,7 +13,14 @@ from energy import meter
 from train import fit as vision_fit
 from fit import fit as forest_fit
 
-pw=os.environ["PLANT_PASS"]
+
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
+
+
+pw=local_secret("PLANT_PASS")
 db=psycopg.connect(host="db",user="postgres",password=pw,autocommit=True)
 for host,port in [("factory",8080),("energy",8080),("grafana",3000),("mqtt",1883)]:
     for i in range(60):

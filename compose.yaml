@@ -3,10 +3,11 @@ name: orderflow
 services:
   db:
     image: postgres:17-alpine
+    secrets: [DB_PASSWORD]
     environment:
       POSTGRES_DB: orderflow
       POSTGRES_USER: orderflow
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/DB_PASSWORD
     # 컨테이너를 다시 만들어도 결제와 전송 대기 기록을 유지한다.
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -21,26 +22,26 @@ services:
   # API와 전송 워커를 같은 JVM에서 실행한다.
   api:
     build: .
+    # 미설정 항목은 빈 파일로 두어 기존 역할 비활성화 동작을 유지한다.
+    configs:
+      - {source: "${JWT_SECRET:+set_}JWT_SECRET", target: /run/secrets/JWT_SECRET}
+      - {source: "${BUYER_A_KEY:+set_}BUYER_A_KEY", target: /run/secrets/BUYER_A_KEY}
+      - {source: "${BUYER_B_KEY:+set_}BUYER_B_KEY", target: /run/secrets/BUYER_B_KEY}
+      - {source: "${CASHIER_KEY:+set_}CASHIER_KEY", target: /run/secrets/CASHIER_KEY}
+      - {source: "${REPORT_KEY:+set_}REPORT_KEY", target: /run/secrets/REPORT_KEY}
+    secrets: [{source: DB_PASSWORD, target: DB_PASSWORD}, {source: DEMO_KEY, target: DEMO_KEY}]
     environment:
+      SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
       BIND_ADDRESS: 0.0.0.0
       DB_URL: jdbc:postgresql://db:5432/orderflow
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       REDIS_HOST: redis
-      DEMO_KEY: ${DEMO_KEY:?Set DEMO_KEY}
-      # 키가 없는 기존 데모는 JWT 발급을 열지 않는다.
-      JWT_SECRET: ${JWT_SECRET:-}
-      # 기존 .env는 그대로 실행할 수 있다. 비어 있는 역할 키는 인증에 사용하지 않는다.
-      BUYER_A_KEY: ${BUYER_A_KEY:-}
-      BUYER_B_KEY: ${BUYER_B_KEY:-}
-      CASHIER_KEY: ${CASHIER_KEY:-}
-      REPORT_KEY: ${REPORT_KEY:-}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null --header=\"X-Demo-Key: $$DEMO_KEY\" http://127.0.0.1:8080/api/v1/sales?date=2000-01-01"]
+      test: ["CMD-SHELL", "wget -qO /dev/null --header=\"X-Demo-Key: $$(cat /run/secrets/DEMO_KEY)\" http://127.0.0.1:8080/api/v1/sales?date=2000-01-01"]
       interval: 5s
       timeout: 3s
       retries: 18
@@ -56,3 +57,23 @@ services:
         condition: service_healthy
 volumes:
   pgdata:
+
+# 선택값은 설정했을 때만 실제 변수 이름을 참조한다.
+configs:
+  set_JWT_SECRET: {environment: JWT_SECRET}
+  JWT_SECRET: {content: "\n"}
+  set_BUYER_A_KEY: {environment: BUYER_A_KEY}
+  BUYER_A_KEY: {content: "\n"}
+  set_BUYER_B_KEY: {environment: BUYER_B_KEY}
+  BUYER_B_KEY: {content: "\n"}
+  set_CASHIER_KEY: {environment: CASHIER_KEY}
+  CASHIER_KEY: {content: "\n"}
+  set_REPORT_KEY: {environment: REPORT_KEY}
+  REPORT_KEY: {content: "\n"}
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  DB_PASSWORD:
+    environment: ${DB_PASSWORD:+DB_PASSWORD}
+  DEMO_KEY:
+    environment: ${DEMO_KEY:+DEMO_KEY}

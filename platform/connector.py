@@ -1,10 +1,18 @@
 # 한 테이블의 커밋만 전달한다. HTTP 응답에 포함될 수 있는 설정 원문을 기록하지 않는다.
+from pathlib import Path as SecretPath
 import json, os, time, urllib.request
+
+
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
+
 
 url='http://connect:8083/connectors/orders'
 config={'connector.class':'io.debezium.connector.postgresql.PostgresConnector',
         'database.hostname':'db','database.port':'5432','database.user':'postgres',
-        'database.password':os.environ['DC_PASS'],'database.dbname':'postgres','plugin.name':'pgoutput',
+        'database.password':local_secret('DC_PASS'),'database.dbname':'postgres','plugin.name':'pgoutput',
         'topic.prefix':'center','table.include.list':'public.outbox','publication.autocreate.mode':'filtered',
         'transforms':'unwrap','transforms.unwrap.type':'io.debezium.transforms.ExtractNewRecordState'}
 for kind in ['key','value']:

@@ -4,17 +4,20 @@ x-service: &boot
   image: eclipse-temurin:21-jre-jammy
   depends_on:
     db: {condition: service_healthy}
+  secrets:
+    - {source: IND_PASS, target: spring.datasource.password}
   environment:
+    SPRING_CONFIG_IMPORT: "configtree:/run/secrets/"
     JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2 -Xmx230m
     SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/postgres
     SPRING_DATASOURCE_USERNAME: postgres
-    SPRING_DATASOURCE_PASSWORD: ${IND_PASS:?}
     SPRING_BATCH_JOB_ENABLED: "false"
     SPRING_BATCH_JDBC_INITIALIZE_SCHEMA: always
 services:
   db:
     image: postgis/postgis:17-3.5
-    environment: {POSTGRES_PASSWORD: "${IND_PASS:?}"}
+    secrets: [IND_PASS]
+    environment: {POSTGRES_PASSWORD_FILE: /run/secrets/IND_PASS}
     volumes: ["./init.sql:/docker-entrypoint-initdb.d/z-init.sql:ro"]
     healthcheck:
       test: ["CMD","pg_isready","-h","localhost","-U","postgres"]
@@ -22,8 +25,18 @@ services:
       retries: 35
   graph:
     image: neo4j:5.26-community
+    # Neo4j는 사용자명과 암호가 함께 든 파일을 요구한다.
+    tmpfs: [/run/graph]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        { printf 'neo4j/'; cat /run/secrets/IND_PASS; } > /run/graph/auth
+        chown neo4j /run/graph/auth
+        exec tini -g -- /startup/docker-entrypoint.sh neo4j
+    secrets: [IND_PASS]
     environment:
-      NEO4J_AUTH: neo4j/${IND_PASS:?}
+      NEO4J_AUTH_PATH: /run/graph/auth
       NEO4J_server_memory_heap_max__size: 384m
       NEO4J_server_memory_heap_initial__size: 192m
       NEO4J_server_memory_pagecache_size: 96m
@@ -40,11 +53,16 @@ services:
     build: ./image
     command: ["python","/lab/integration.py"]
     profiles: [check]
+    secrets: [IND_PASS]
     environment:
-      IND_PASS: ${IND_PASS:?}
       PYTHONPATH: /forecast:/route:/trace
     volumes:
       - ./integration.py:/lab/integration.py:ro
       - ${INDUSTRY_PROJECTS:-.}/RouteFlow/src:/route:ro
       - ${INDUSTRY_PROJECTS:-.}/TraceFlow/src:/trace:ro
       - ${INDUSTRY_PROJECTS:-.}/ForecastFlow/src:/forecast:ro
+
+# 입력은 기존 셸 또는 --env-file에서 받는다. 필수값이 비면 Compose 검증을 중단한다.
+secrets:
+  IND_PASS:
+    environment: ${IND_PASS:+IND_PASS}

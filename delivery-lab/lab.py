@@ -1,4 +1,5 @@
 """실습용 로그인, 합성 기사 이동과 추천 API를 같은 루프백 호스트에서 연다."""
+from pathlib import Path as SecretPath
 import asyncio, os, time, uuid
 from fastapi import FastAPI,Request,WebSocket,WebSocketDisconnect
 from starlette.middleware.sessions import SessionMiddleware
@@ -8,8 +9,15 @@ from vector_api import router as recommendations
 from geo import cache, nearby
 from runner import replay
 
+
+def local_secret(name):
+    """Compose에서는 전용 파일을 읽고 기존 단독 실행만 환경 변수를 사용한다."""
+    path=SecretPath('/run/secrets') / name
+    return path.read_text(encoding='utf-8') if path.is_file() else os.environ[name]
+
+
 app=FastAPI()
-app.add_middleware(SessionMiddleware,secret_key=os.environ["SESSION_KEY"],max_age=600,same_site="lax")
+app.add_middleware(SessionMiddleware,secret_key=local_secret("SESSION_KEY"),max_age=600,same_site="lax")
 app.include_router(identity)
 app.include_router(recommendations)
 
