@@ -8,6 +8,12 @@
 
 [결제 승인과 주문 누락 사례](https://ryucho7.github.io/blog/approval/) · [전송 중복 방지 테스트](src/test/java/io/github/ryucho7/orderflow/OrderFlowTest.java#L550-L562) · [포트폴리오](https://ryucho7.github.io/) · [실습과 학습 자료](#learning)
 
+## AWS에서 DB 비밀번호를 컨테이너 밖으로 옮기기
+
+시드니 EC2 4대의 설정 파일 19개를 Secrets Manager에 옮기고 AWS 관리형 KMS 키로 암호화했습니다. 앱에는 읽기 전용 파일을 연결했습니다. 재부팅 뒤 중지된 이전 버전까지 포함한 컨테이너 41개의 Docker 설정에서 이전 대상 키와 일치하는 값은 0개였습니다.
+
+[전환 과정과 검증 기록](docs/AWS_보안_암호_이전과_복구.md) · [Git·SVN과 AI 개발 시 비밀키 관리](docs/비밀키_관리와_AI_개발_수칙.md) · [기술 블로그](https://ryucho7.github.io/blog/docker-secrets/)
+
 ## 한 주문의 세 가지 상태
 
 | 관찰 시점 | 승인 | 전달 확인 | POS에 저장된 주문 |

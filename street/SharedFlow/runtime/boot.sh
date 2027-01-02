@@ -13,20 +13,51 @@ if ! test -e lib/.done; then
 fi
 if ! id streamapp >/dev/null 2>&1; then useradd --system --shell /sbin/nologin streamapp; fi
 install -d -o streamapp -g streamapp work
-if ! test -f .env; then
+# 이전한 노드에서 복원이 실패하면 새 비밀번호로 기존 DB를 열지 않는다.
+if test -e /etc/systemd/system/flow-secrets.service || test -L .env; then
+  test -L .env && test -s .env || exit 1
+  systemctl is-active --quiet flow-secrets.service
+elif ! test -f .env; then
   (umask 077; echo "FLOW_PASSWORD=$(openssl rand -hex 32)" > .env)
 fi
-set -a
-. ./.env
-set +a
+# 셸로 설정 파일을 실행하지 않는다. 서버의 JVM 두 개는 같은 전용 읽기 파일만 사용한다.
+install -d -m 0710 -o root -g streamapp /run/flow-worker
+export FLOW_PASSWORD_FILE=/run/flow-worker/db
+grep -Eq '^FLOW_PASSWORD=[a-f0-9]{64}$' .env
+test "$(wc -l < .env)" -eq 1
+(umask 077; cut -d= -f2 .env > "$FLOW_PASSWORD_FILE")
+chown streamapp:streamapp "$FLOW_PASSWORD_FILE"
+chmod 0400 "$FLOW_PASSWORD_FILE"
 cp schema.sql work/schema.sql
 echo 'FLOW containers'
-/usr/local/bin/compose -p stream -f compose.yaml up -d --pull missing broker db temporal
+files=(-f compose.yaml)
+if ! docker volume inspect stream_data >/dev/null 2>&1; then
+  # 이전한 서버에서 볼륨이 사라졌다면 새 장부를 자동 생성하지 않는다.
+  test ! -L .env || exit 1
+  install -m 0444 /run/flow-worker/db /run/flow-worker/initial
+  cat >/run/flow-worker/init.yaml <<'YAML'
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/initial-password
+    volumes:
+      - /run/flow-worker/initial:/run/initial-password:ro
+YAML
+  files+=(-f /run/flow-worker/init.yaml)
+fi
+/usr/local/bin/compose -p stream "${files[@]}" up -d --pull missing broker db temporal
 # 독립 프로세스로 운영하여 PayFlow 오류가 기존 주문 분석에 전파되지 않게 한다.
-(
-  /usr/local/bin/compose -p stream -f compose.yaml up -d --no-deps --pull missing mutex || echo 'FLOW Redis unavailable'
-  bash pay.sh
-) &
+/usr/local/bin/compose -p stream -f compose.yaml up -d --no-deps --pull missing mutex || echo 'FLOW Redis unavailable'
+bash pay.sh &
+# 원문과 비교하되 콘솔에는 검사 개수만 남긴다. 중지된 컨테이너도 검사한다.
+python3 - <<'PY'
+import subprocess as s, pathlib
+key=pathlib.Path('/run/flow-worker/db').read_bytes().strip()
+ids=s.check_output(['docker','ps','-aq']).split()
+if not key or key in s.check_output(['docker','inspect',*ids]):
+    raise RuntimeError('Docker configuration check failed')
+print('FLOW_INSPECT_CLEAN',len(ids))
+PY
 echo 'FLOW JVM'
 (
   cd work

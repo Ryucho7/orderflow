@@ -2,9 +2,8 @@
 # 기존 서버의 남은 사용 시간에만 익명 자료를 처리하고 원본 서비스와 기동 예산을 건드리지 않는다.
 set -eu
 cd /opt/flow
-set -a
-. ./.env
-set +a
+# 상위 기동 스크립트가 지정한 파일만 사용한다.
+test -s "${FLOW_PASSWORD_FILE:?}"
 install -d -o streamapp -g streamapp paywork
 cp pay.sql paywork/pay.sql
 (

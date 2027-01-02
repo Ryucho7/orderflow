@@ -32,7 +32,7 @@ services:
   db:
     image: postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
-      POSTGRES_PASSWORD: ${FLOW_PASSWORD:?}
+      # 기존 볼륨은 이미 초기화됐다. 비어 있는 새 DB는 boot.sh의 초기 설정이 필요하다.
       POSTGRES_DB: stream
     ports: ["127.0.0.1:15438:5432"]
     volumes: [data:/var/lib/postgresql/data]

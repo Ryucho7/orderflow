@@ -36,8 +36,15 @@ public final class StreamLab {
     static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     static final AtomicLong consumed=new AtomicLong(), duplicates=new AtomicLong();
     static final TopicPartition TP=new TopicPartition(TOPIC,0);
+    /** 원격 서버는 전용 메모리 파일을 읽는다. 기존 로컬 실행 경로만 환경 설정을 허용한다. */
     static Connection db() throws SQLException {
-        return DriverManager.getConnection("jdbc:postgresql://127.0.0.1:15438/stream?connectTimeout=3&socketTimeout=8","postgres",System.getenv("FLOW_PASSWORD"));
+        String file = System.getenv("FLOW_PASSWORD_FILE");
+        try {
+            String password = file == null ? System.getenv("FLOW_PASSWORD") : Files.readString(Path.of(file)).strip();
+            return DriverManager.getConnection("jdbc:postgresql://127.0.0.1:15438/stream?connectTimeout=3&socketTimeout=8","postgres",password);
+        } catch (java.io.IOException e) {
+            throw new SQLException("분석 DB 설정 파일을 읽지 못했습니다.", e);
+        }
     }
     static long now(){return System.currentTimeMillis();}
     static void write(String name,String value)throws Exception{
